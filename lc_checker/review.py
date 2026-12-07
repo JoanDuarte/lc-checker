@@ -11,7 +11,13 @@ from datetime import timedelta
 from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number
 
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
-MIN_PRESENTATION_DAYS = 10  # B2; see docs/soft-clauses.md
+DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
+              "Check every finding against the original documents.")
+# Thresholds validated with the desk (docs/soft-clauses.md, answers of 2026-12-07); change them here.
+PRESENTATION_NEGOTIATE_BELOW = 14  # B2: field 48 under this many days -> negotiate (UCP 600 Art. 14(c) default is 21)
+PRESENTATION_AMEND_BELOW = 7       # B2: under this -> amend
+COPY_SET_MIN_BANKING_DAYS = 3      # B6: beneficiary's certificate of sending copies to the applicant
+ONE_VESSEL_MAX_MT = 60000          # C10: a cargo above this does not fit one vessel (ponytail: one figure for all trades; per-commodity if it matters)
 
 
 @dataclass
@@ -137,7 +143,7 @@ def non_documentary(lc, t):
         if re.search(r"\b(MUST|SHALL|TO BE|NOT OLDER|NOT EXCEED|NOT ALLOWED|PROHIBITED)\b", item):
             out.append(Risk("A7 non-documentary", NOTE, "47A", "Condition with no document to prove it", quote(item),
                             "UCP 600 Art. 14(h): the bank disregards it, but any document showing conflicting data is discrepant.",
-                            f"ADD: CERTIFICATE FROM CARRIER OR MASTER EVIDENCING THAT {quote(item, 60)}. OR DELETE THE CONDITION."))
+                            f"ADD: CERTIFICATE FROM CARRIER OR MASTER EVIDENCING THAT {quote(item, 60).rstrip('.')}. OR DELETE THE CONDITION."))
     return out
 
 
@@ -156,11 +162,12 @@ def expiry_gap(lc, t):
 
 
 def short_presentation(lc, t):
-    if lc["presentation_days"] >= MIN_PRESENTATION_DAYS:
+    days = lc["presentation_days"]
+    if days >= PRESENTATION_NEGOTIATE_BELOW:
         return []
-    return [Risk("B2 short-presentation", NEGOTIATE, "48", "Presentation period is very short",
-                 f"Documents to be presented within {lc['presentation_days']} days of shipment.",
-                 "Independent inspection certificates plus courier of original B/Ls rarely fit in under 10 days.",
+    return [Risk("B2 short-presentation", AMEND if days < PRESENTATION_AMEND_BELOW else NEGOTIATE, "48", "Presentation period is short",
+                 f"Documents to be presented within {days} days of shipment; the UCP 600 Art. 14(c) default is 21.",
+                 f"Independent inspection certificates plus courier of original B/Ls rarely fit in under {PRESENTATION_NEGOTIATE_BELOW} days.",
                  "DOCUMENTS TO BE PRESENTED WITHIN 21 DAYS AFTER THE DATE OF SHIPMENT BUT WITHIN THE VALIDITY OF THE CREDIT.")]
 
 
@@ -187,12 +194,101 @@ def docs_after_arrival(lc, t):
     if not hit:
         return []
     tag, item, m = hit
+    if two_draws(t):
+        return [Risk("B4 docs-after-arrival", NOTE, tag, "Final documents settle a separate balance drawing", quote(item),
+                     "Provisional drawing against loading documents, balance against the final invoice with its own presentation "
+                     "period: the usual concentrate structure. Check the expiry leaves time for the destination weight and assay.")]
     return [Risk("B4 docs-after-arrival", AMEND, tag, "Required document only exists after the cargo arrives", quote(item),
                  f"Documents issued at the discharge port or after final settlement cannot exist within {lc['presentation_days']} days of shipment: the presentation will be late.",
                  "CERTIFICATES OF WEIGHT AND QUALITY ISSUED AT THE LOADING PORT ARE FINAL FOR L/C PURPOSES. FINAL SETTLEMENT OUTSIDE THE CREDIT.")]
 
 
+def two_draws(t):
+    """Provisional drawing of 90-95% plus a balance / final-invoice drawing with its own presentation period."""
+    text = flat(" ".join(t.get(k, "") for k in ("45A", "46A", "47A", "48")))
+    partial = re.search(r"\b9[0-5](\.\d+)?\s*(PCT|%|PERCENT)", text)
+    balance = re.search(r"(BALANCE|FINAL INVOICE|REMAINING \d+\s*(PCT|%)).{0,160}WITHIN \d+ (CALENDAR |BANKING |WORKING )?DAYS", text)
+    return bool(partial and balance)
+
+
+def copy_set_deadline(lc, t):
+    hit = find(t, r"(NON[- ]NEGOTIABLE|COPY|COPIES).{0,120}(SENT|DISPATCHED|COURIERED|FAXED|E-?MAILED|FORWARDED).{0,80}"
+                  r"(APPLICANT|BUYER).{0,60}WITHIN (\d+) ?(HOURS|(BANKING |WORKING |BUSINESS |CALENDAR )?DAYS)")
+    if not hit:
+        return []
+    tag, item, m = hit
+    n, unit = int(m.group(4)), m.group(5)
+    days = n / 24 if unit == "HOURS" else n
+    if days >= COPY_SET_MIN_BANKING_DAYS and "CALENDAR" not in unit:
+        return []
+    return [Risk("B6 copy-set-deadline", NEGOTIATE, tag, "Copies to the buyer on a very short deadline", quote(item),
+                 f"{n} {unit.lower()} to send the non-negotiable set leaves no margin for a late carrier or inspector; "
+                 "a missed day makes the beneficiary's certificate untrue and the presentation discrepant.",
+                 f"NON-NEGOTIABLE DOCUMENTS TO BE SENT TO THE APPLICANT WITHIN {max(5, COPY_SET_MIN_BANKING_DAYS)} BANKING DAYS AFTER SHIPMENT.")]
+
+
+def sanctions_discretion(lc, t):
+    hit = find(t, r"SANCTION.{0,200}(DISCRETION|RESERVES? THE RIGHT|MAY (REFUSE|DECLINE|DELAY|WITHHOLD)|INTERNAL POLIC|NOT BE LIABLE)|"
+                  r"(DISCRETION|RESERVES? THE RIGHT|MAY (REFUSE|DECLINE|DELAY|WITHHOLD)|INTERNAL POLIC).{0,200}SANCTION")
+    if not hit:
+        return []
+    tag, item, _ = hit
+    return [Risk("A8 sanctions-discretion", NOTE, tag, "Sanctions clause lets the bank refuse at its discretion", quote(item),
+                 "Worded around the bank's own policy, the clause turns the undertaking into an option. Common, and rarely removed; ask to narrow it.",
+                 "SANCTIONS CLAUSE TO APPLY ONLY TO SANCTIONS LAWS AND REGULATIONS BINDING ON THE ISSUING BANK. DELETE REFERENCES TO INTERNAL POLICY OR DISCRETION.")]
+
+
 # ------------------------------------------------------------------ C. internal consistency
+
+def containerised(lc):
+    return bool(re.search(r"CONTAINERS?\b|\b\d+\s*X\s*(20|40)\s*(FT|')", flat(lc["goods"]) + " " +
+                          flat(lc["required_docs"].get("bill_of_lading", {}).get("text", ""))))
+
+
+def partial_shipment(lc, t):
+    if "NOT ALLOWED" not in flat(t.get("43P", "")) and "PROHIBITED" not in flat(t.get("43P", "")):
+        return []
+    goods = flat(lc["goods"])
+    qty, unit = lc.get("quantity"), (lc.get("quantity_unit") or "").upper()
+    big = qty and unit in ("MT", "WMT", "DMT") and qty > ONE_VESSEL_MAX_MT
+    several = re.search(r"\b([2-9]|\d{2,})\s*X\s*(20|40)|CONTAINERS\b|VESSELS\b|SEVERAL (SHIPMENTS|LOTS)", goods)
+    if not (big or several):
+        return []
+    why = (f"{qty:,.0f} {unit} does not fit one vessel" if big else "The cargo moves in several containers or vessels")
+    return [Risk("C10 partial-shipment", NEGOTIATE, "43P / 45A", "Partial shipments prohibited for a cargo that moves in parts",
+                 f"43P: {t['43P'].strip()}; 45A: {quote(goods, 90)}",
+                 why + ": a split loading (different vessel or date) would be a discrepancy. Several containers on one vessel and voyage "
+                 "are not a partial shipment (UCP 600 Art. 31(b)), but the bank's reading is the risk.",
+                 "43P: ALLOWED.")]
+
+
+def transhipment_containers(lc, t):
+    if "NOT ALLOWED" not in flat(t.get("43T", "")) and "PROHIBITED" not in flat(t.get("43T", "")):
+        return []
+    if not containerised(lc):
+        return []
+    return [Risk("C11 transhipment-containers", NEGOTIATE, "43T", "Transhipment prohibited for containerised cargo",
+                 f"43T: {t['43T'].strip()}; the goods move in containers.",
+                 "UCP 600 Art. 20(c)(ii) accepts a B/L showing transhipment of containers when one B/L covers the whole voyage, "
+                 "but the prohibition invites a dispute over a feeder vessel. Ask for it to be deleted.",
+                 "43T: ALLOWED.")]
+
+
+def origin_issuer(lc, t):
+    loading = flat(lc["port_of_loading"]).replace(",", " ").split()
+    for tag, item in clauses(t):
+        m = re.search(r"CERTIFICATE OF ORIGIN.{0,80}ISSUED BY (.{3,80}?)(\.|,| IN \d| SHOWING| STATING|$)", item)
+        if not m or not loading:
+            continue
+        issuer, country = m.group(1), loading[-1]
+        if country in issuer or "BENEFICIARY" in issuer or "INDEPENDENT" in issuer:
+            continue
+        return [Risk("C12 origin-issuer", NOTE, tag, "Certificate of origin from a named body outside the loading country", quote(item),
+                     f"Issuer \"{issuer.title()}\" does not name {' '.join(loading[-2:]).title()}, the loading country. "
+                     "Confirm the body exists and issues certificates there before accepting.",
+                     "CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.")]
+    return []
+
 
 def tolerance_mismatch(lc, t):
     q = lc["quantity_tol"]
@@ -239,7 +335,7 @@ def bl_to_applicant(lc, t):
 def charter_party(lc, t):
     goods = flat(lc["goods"])
     hit = find(t, r"CHARTER PARTY (BILLS? OF LADING|B/LS?) (ARE |IS )?NOT (ACCEPTABLE|ALLOWED)")
-    if hit and re.search(r"\bIN BULK\b|\bBULK\b", goods):
+    if hit and re.search(r"\bBULK\b", goods) and not containerised(lc):  # containers move on liner B/Ls: never flagged
         tag, item, _ = hit
         return [Risk("C4 charter-party", AMEND, tag, "Bulk cargo, but charter party B/Ls refused", quote(item),
                      "Bulk cargo usually moves under a charter party B/L: the document you will hold does not comply.",
@@ -385,9 +481,10 @@ def against_contract(lc, c):
 
 
 CHECKS = [applicant_document, applicant_approval, not_operative, nomination_by_amendment, import_licence,
-          payment_on_arrival, non_documentary, expiry_gap, short_presentation, expiry_abroad, docs_after_arrival,
-          tolerance_mismatch, insurance_incoterm, bl_to_applicant, charter_party, third_party_docs,
-          draft_on_applicant, not_irrevocable_or_ucp, fees_and_charges, no_confirmation]
+          payment_on_arrival, non_documentary, sanctions_discretion, expiry_gap, short_presentation, expiry_abroad,
+          docs_after_arrival, copy_set_deadline, tolerance_mismatch, insurance_incoterm, bl_to_applicant, charter_party,
+          third_party_docs, draft_on_applicant, not_irrevocable_or_ucp, fees_and_charges, no_confirmation,
+          partial_shipment, transhipment_containers, origin_issuer]
 
 
 def review(lc_text, contract_text=None):
@@ -411,4 +508,5 @@ def review(lc_text, contract_text=None):
         "counts": counts,
         "verdict": verdict,
         "contract": bool(contract_text),
+        "disclaimer": DISCLAIMER,
     }

@@ -14,6 +14,7 @@ export type Report = {
   verdict: "DISCREPANT" | "REVIEW" | "COMPLIANT"
   mode: string
   notes: string[]
+  disclaimer: string
   cost: { assumptions: Record<string, number>; last_day: string; planned_presentation?: string; payable: number; as_is: Scenario | null; fix_first: Scenario | null; refusal_risk?: string }
   amendments?: {
     log: { number: number | null; date: string; status: string; changes: string[] }[]
@@ -22,7 +23,7 @@ export type Report = {
     new_risks: Risk[]
   }
 }
-export type Review = { lc: Record<string, string>; risks: Risk[]; counts: Record<string, number>; verdict: string; contract: Record<string, string> | null }
+export type Review = { lc: Record<string, string>; risks: Risk[]; counts: Record<string, number>; verdict: string; contract: boolean; disclaimer: string }
 export type Sample = { lc: FileIn; docs: FileIn[]; amendments: FileIn[]; draft: FileIn; contract: FileIn }
 
 export async function post<T>(path: string, body: unknown): Promise<T> {

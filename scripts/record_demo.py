@@ -1,4 +1,4 @@
-"""Record the demo: docs/demo.mp4, docs/cli-demo.gif, docs/web-report.png, docs/cli-report.png.
+"""Record the demo: docs/demo.mp4, docs/cli-demo.gif, docs/web-report.png, docs/web-document.png, docs/web-draft.png, docs/cli-report.png.
 
 uv run --with playwright python scripts/record_demo.py   (uses the installed Google Chrome; needs ffmpeg)
 """
@@ -87,19 +87,26 @@ def main():
         page = ctx.new_page()
         page.goto(f"http://127.0.0.1:{PORT}/")
         page.wait_for_timeout(1500)
-        page.click("#sample")
-        page.wait_for_timeout(2000)
-        page.click("#run")
-        page.wait_for_selector(".verdict")
-        page.wait_for_timeout(4000)
+        page.get_by_role("button", name="Load sample case").click()
+        page.wait_for_selector("text=Discrepant")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(DOCS / "web-report.png"), full_page=True)
         page.mouse.move(800, 500)
         for _ in range(6):
-            page.mouse.wheel(0, 120)
+            page.mouse.wheel(0, 150)
             page.wait_for_timeout(500)
-        page.wait_for_timeout(1500)
-        page.screenshot(path=str(DOCS / "web-report.png"), full_page=True)
-        page.check(".toggle input")
-        page.wait_for_timeout(1000)
+        page.mouse.wheel(0, -2000)
+        page.wait_for_timeout(800)
+        page.get_by_role("button", name="02_bill_of_lading.txt").click()
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(DOCS / "web-document.png"))
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(800)
+        page.get_by_role("tab", name="Draft review").click()
+        page.get_by_role("button", name="Load sample draft").click()
+        page.wait_for_selector("text=Do not accept")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(DOCS / "web-draft.png"), full_page=True)
         for _ in range(10):
             page.mouse.wheel(0, 200)
             page.wait_for_timeout(400)

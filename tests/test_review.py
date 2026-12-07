@@ -31,16 +31,16 @@ class DraftReview(unittest.TestCase):
         r = review(DRAFT, CONTRACT)
         self.assertEqual(r["verdict"], "DO NOT ACCEPT AS DRAFTED")
         self.assertEqual(ids(r, "amend"), ["A1", "A4", "B4", "C3", "D4", "D5"])
-        self.assertEqual(ids(r, "negotiate"), ["B2", "B3", "C1"])
+        self.assertEqual(ids(r, "negotiate"), ["B2", "B3", "C1", "C10", "C11"])
         self.assertEqual(ids(r, "note"), ["A7", "C8", "C9"])
 
-    def test_issued_credit_is_acceptable(self):
+    def test_issued_credit_only_needs_negotiating(self):
         r = review(FINAL)
-        self.assertEqual(r["verdict"], "ACCEPTABLE")
-        self.assertEqual(ids(r), ["C8", "C9"])
+        self.assertEqual(r["verdict"], "NEGOTIATE")
+        self.assertEqual(ids(r), ["C10", "C11", "C8", "C9"])  # 43P/43T prohibited on containers: negotiate, not amend
 
     def test_issued_credit_matches_contract(self):
-        self.assertEqual(ids(review(FINAL, CONTRACT)), ["C8", "C9"])
+        self.assertEqual(ids(review(FINAL, CONTRACT)), ["C10", "C11", "C8", "C9"])
 
     def test_every_amend_risk_proposes_an_amendment(self):
         for r in review(DRAFT, CONTRACT)["risks"]:
@@ -74,6 +74,37 @@ class SingleChecks(unittest.TestCase):
         text = FINAL.replace("TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH", "CONSIGNED TO APPLICANT")
         text = text.replace("MADE OUT\nCONSIGNED", "CONSIGNED")
         self.assertTrue(self.flagged(text, "C3"))
+
+    def test_presentation_period_thresholds(self):
+        sev = lambda d: {r["id"][:2]: r["severity"] for r in review(with_tag(FINAL, "48", f"DOCUMENTS TO BE PRESENTED WITHIN {d} DAYS AFTER THE DATE OF SHIPMENT"))["risks"]}.get("B2")
+        self.assertEqual([sev(5), sev(7), sev(13), sev(14)], ["amend", "negotiate", "negotiate", None])
+
+    def test_destination_documents_with_a_balance_drawing_are_a_note(self):
+        text = add_47a(FINAL, "CERTIFICATE OF WEIGHT ISSUED AT THE DISCHARGE PORT FOR THE FINAL INVOICE.")
+        self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["amend"])
+        text = add_47a(text, "BALANCE DRAWING AGAINST FINAL INVOICE, TO BE PRESENTED WITHIN 60 DAYS AFTER DISCHARGE.")
+        self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["note"])
+
+    def test_copy_set_deadline(self):
+        clause = "BENEFICIARY'S CERTIFICATE THAT ONE SET OF NON-NEGOTIABLE DOCUMENTS HAS BEEN SENT TO THE APPLICANT WITHIN {} AFTER SHIPMENT."
+        self.assertTrue(self.flagged(add_47a(FINAL, clause.format("48 HOURS")), "B6"))
+        self.assertTrue(self.flagged(add_47a(FINAL, clause.format("2 BANKING DAYS")), "B6"))
+        self.assertFalse(self.flagged(add_47a(FINAL, clause.format("5 BANKING DAYS")), "B6"))
+
+    def test_sanctions_discretion(self):
+        self.assertTrue(self.flagged(add_47a(FINAL, "THE BANK RESERVES THE RIGHT TO REFUSE ANY TRANSACTION IN ACCORDANCE WITH ITS INTERNAL SANCTIONS POLICY."), "A8"))
+        self.assertFalse(self.flagged(add_47a(FINAL, "SANCTIONS LAWS BINDING ON THE ISSUING BANK APPLY."), "A8"))
+
+    def test_partial_shipment_and_transhipment(self):
+        bulk = FINAL.replace("PACKED IN BIG BAGS IN 20FT CONTAINERS", "IN BULK")
+        self.assertFalse(self.flagged(bulk, "C11"))   # no containers: transhipment prohibition is fine
+        self.assertFalse(self.flagged(bulk, "C10"))   # 125 WMT in one hold
+        self.assertTrue(self.flagged(bulk.replace("125 WMT", "80,000 WMT"), "C10"))
+        self.assertFalse(self.flagged(with_tag(FINAL, "43P", "ALLOWED"), "C10"))
+
+    def test_origin_issuer(self):
+        self.assertTrue(self.flagged(FINAL.replace("+PACKING LIST", "+CERTIFICATE OF ORIGIN ISSUED BY THE CHAMBER OF COMMERCE OF MALAWI.\n+PACKING LIST"), "C12"))
+        self.assertFalse(self.flagged(FINAL.replace("+PACKING LIST", "+CERTIFICATE OF ORIGIN ISSUED BY THE CHAMBER OF COMMERCE OF SOUTH AFRICA.\n+PACKING LIST"), "C12"))
 
     def test_charter_party_refused_for_bulk(self):
         text = FINAL.replace("PACKED IN BIG BAGS IN 20FT CONTAINERS", "IN BULK")

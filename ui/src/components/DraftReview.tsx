@@ -52,6 +52,7 @@ export function DraftReview() {
                   {k.amendment && <p className="text-[13px]"><b>Ask for:</b> <Code className="break-words">{k.amendment}</Code></p>}
                 </Article>
               ))}
+              <p className="border-t pt-3 text-[13px] text-muted-foreground">{r.disclaimer}</p>
             </>
           )}
         </CardContent>

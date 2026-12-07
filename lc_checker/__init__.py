@@ -48,7 +48,7 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
     Returns a JSON-serialisable report."""
     from .parse import mt700_tags
     from .remedy import estimate
-    from .review import discrepancy_fee
+    from .review import discrepancy_fee, DISCLAIMER
     use_llm = llm.available() if use_llm is None else use_llm
     amend = None
     original_text = lc_text
@@ -76,6 +76,7 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
         "verdict": verdict,
         "mode": f"rules + AI ({llm.MODEL})" if use_llm else "rules only",
         "notes": notes,
+        "disclaimer": DISCLAIMER,
     }
     if amend:
         report["amendments"] = amendment_report(original_text, amend, findings, docs, use_llm)

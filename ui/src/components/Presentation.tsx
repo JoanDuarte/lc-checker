@@ -147,6 +147,7 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
             {r.findings.filter((f) => f.severity === filter).map((f, i) => <FindingCard key={i} f={f} />)}
             {!r.findings.some((f) => f.severity === filter) && <p className="text-[13px] text-muted-foreground">Nothing here.</p>}
             {r.notes.map((n) => <p key={n} className="text-[13px] text-muted-foreground">{n}</p>)}
+            <p className="border-t pt-3 text-[13px] text-muted-foreground">{r.disclaimer}</p>
           </CardContent>
         </Card>
       </div>

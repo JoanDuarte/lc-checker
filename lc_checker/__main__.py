@@ -54,6 +54,7 @@ def render(report, color=True, show_ok=False):
         out.append(paint(f"Note: {note}", "90", color))
     if report.get("amendments"):
         out += render_amendments(report["amendments"], color)
+    out.append(paint(report["disclaimer"], "90", color))
     return "\n".join(out)
 
 
@@ -118,6 +119,7 @@ def render_review(report, color=True):
     c = report["counts"]
     out.append(paint(f"Verdict: {report['verdict']}", VERDICT_COLOR[report["verdict"]] + ";1", color)
                + f"  {c['amend']} to amend, {c['negotiate']} to negotiate, {c['note']} notes")
+    out.append(paint(report["disclaimer"], "90", color))
     return "\n".join(out)
 
 
