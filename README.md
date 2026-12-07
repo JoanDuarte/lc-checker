@@ -36,7 +36,11 @@ The sample is a synthetic shipment of 125 WMT of high-grade lead/silver ore, Dur
 | 3 | Commercial invoice | "Lead concentrate with silver content" ≠ 45A "High grade lead/silver ore" | UCP 600 Art. 18(c); ISBP 821 C |
 | 4 | Insurance certificate | Insured USD 281,830.68; the minimum is 110% of CIF = USD 344,459.72 | UCP 600 Art. 28(f)(ii) |
 
-Verdict: `DISCREPANT`. The other 10 checks pass. Options:
+Verdict: `DISCREPANT`. The other 10 checks pass.
+
+![CLI demo](docs/cli-demo.gif)
+
+Options:
 
 ```sh
 lc-checker examples/lead-silver-ore --all     # also list passed checks
@@ -58,8 +62,6 @@ lc-checker-web            # or: python -m lc_checker.web [port]
 It runs on the standard library only (no `web` extra needed) and binds to localhost. Run it from the repo checkout: the sample case is read from `examples/`. Drop in your own MT700 and documents (.txt, or .pdf with Claude enabled).
 
 The same page is set up to deploy as a public link on Cloudflare Workers. The engine runs unchanged as a Python Worker, in rules-only mode with no API key. Local preview: `npx wrangler dev`. Deploy steps are in [docs/deploy.md](docs/deploy.md).
-
-![CLI demo](docs/cli-demo.gif)
 
 A short screen recording is in [docs/demo.mp4](docs/demo.mp4). To regenerate all media: `uv run --with playwright python scripts/record_demo.py` (needs Google Chrome and ffmpeg).
 
