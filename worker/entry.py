@@ -27,11 +27,25 @@ def demo_notes(notes):
             n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in notes]
 
 
+async def allowed(env, request):
+    """Workers Rate Limiting binding, keyed by client IP (wrangler.toml [[ratelimits]]). No binding: no limit."""
+    limiter = getattr(env, "API_LIMITER", None)
+    if limiter is None:
+        return True
+    from js import Object
+    from pyodide.ffi import to_js
+    key = request.headers.get("CF-Connecting-IP") or "unknown"
+    outcome = await limiter.limit(to_js({"key": key}, dict_converter=Object.fromEntries))
+    return bool(outcome.success)
+
+
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
         path = "/" + request.url.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]
         if request.method != "POST" or path not in ("/api/check", "/api/review"):
             return reply({"error": "not found"}, 404)
+        if not await allowed(self.env, request):
+            return reply({"error": "too many requests: at most 30 a minute, try again shortly"}, 429)
         if int(request.headers.get("Content-Length") or 0) > MAX_BODY:  # refuse before reading it into memory
             return reply({"error": "upload too large (2 MB max)"}, 413)
         text = await request.text()

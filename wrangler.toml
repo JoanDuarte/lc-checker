@@ -10,3 +10,9 @@ command = "python3 scripts/build_worker.py"
 
 [assets]
 directory = "dist/site"
+
+# Per-IP rate limit on /api/* (Workers Rate Limiting binding; period must be 10 or 60 s). Counted per Cloudflare location.
+[[ratelimits]]
+name = "API_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

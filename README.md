@@ -2,7 +2,7 @@
 
 **Live demo: [lc-checker.joanduarte.workers.dev](https://lc-checker.joanduarte.workers.dev)**. Click "Load sample case" or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is turned off there.
 
-**Catch letter-of-credit problems before the bank does.** lc-checker covers three jobs on the seller's side of a documentary credit. It reviews the **draft MT700** before you accept it. It applies **MT707 amendments** in order. It checks the **presentation** (invoice, B/L, certificates, insurance, cover letter) against the credit with 19 UCP 600 / ISBP 821 rules. Each problem comes with the field, the article, the fix, who re-issues the document and how long that takes, and what presenting as-is would cost. It's built for trade finance and operations teams at commodity traders.
+**Catch letter-of-credit problems before the bank does.** lc-checker covers three jobs on the seller's side of a documentary credit. It reviews the **draft MT700** before you accept it. It applies **MT707 amendments** in order. It checks the **presentation** (invoice, B/L, certificates, insurance, cover letter) against the credit with 20 UCP 600 / ISBP 821 rules. Each problem comes with the field, the article, the fix, who re-issues the document and how long that takes, and what presenting as-is would cost. It's built for trade finance and operations teams at commodity traders.
 
 > **Review criteria, not legal or banking advice.** The issuing bank's examiner and your own counsel decide. Check every finding against the original documents. The same line closes every report.
 
@@ -122,7 +122,7 @@ The model never decides a date, amount, quantity or port check. Those stay in pl
 
 The false alarm is instructive. On the scanned invoice, the model put the container count ("5 x 20ft containers") in a packages field the invoice doesn't have. The cross-document check then flagged it. Quote verification would not catch that kind of error even with a text layer: it proves a value is on the page, not that it belongs in that field. A first run also exposed a bug, now fixed: rules searching a scan's empty page text reported "not on the document" instead of "not checked". The model's extractions are saved, so `python eval/run_pdf.py --cached` rescores them without a key. The PDFs come from `scripts/make_pdfs.py`.
 
-## The 19 presentation checks
+## The 20 presentation checks
 
 Each check returns `discrepancy`, `review`, `not_checked` (input missing; it never silently passes) or `ok`.
 
@@ -147,6 +147,7 @@ Each check returns `discrepancy`, `review`, `not_checked` (input missing; it nev
 | 17 | Notify party | B/L notify party matches the credit | 46A; Art. 14(d) |
 | 18 | On board & charter party | Shipped-on-board notation; no charter party B/L unless the credit allows it | Art. 20(a)(ii), (vi); Art. 22 |
 | 19 | Concentrate maths | DMT = WMT × (1 − moisture); provisional invoice = 46A % × price × DMT | 46A; Art. 18(b) |
+| 20 | Impossible dates | No document date that no calendar has (31 Feb, month 13, year 0) | Art. 14(d); ISBP 821 A |
 
 The draft review has its own 30 checks: soft clauses A1–A8, dates B1–B6 (B5, the laycan, runs as D5 when a contract is given), internal consistency C1–C12, and against the contract D1–D5. They are listed in [docs/soft-clauses.md](docs/soft-clauses.md). Thresholds are constants at the top of `lc_checker/review.py`.
 
@@ -155,7 +156,7 @@ The draft review has its own 30 checks: soft clauses A1–A8, dates B1–B6 (B5,
 - **It's a pre-check and gives no legal opinion.** The examiner decides.
 - **Text input is semi-structured.** The parser expects `Label: value` lines like the samples. Real scans need the AI path, and extraction can misread a field: the document view shows what was read and from where.
 - **MT700 and MT707 only.** Standby credits (ISP98), URR 725 reimbursement and eUCP aren't handled. An LOI for missing documents is a commercial arrangement outside the credit, so it isn't a check.
-- **19 presentation rules, not all of UCP 600.** Gaps include signatures and authentication, other transport documents (Art. 19, 21, 23–25), the content of certificates of origin and inspection certificates, instalments, and most 47A conditions.
+- **20 presentation rules, not all of UCP 600.** Gaps include signatures and authentication, other transport documents (Art. 19, 21, 23–25), the content of certificates of origin and inspection certificates, instalments, and most 47A conditions.
 - **Clauses are recognised by keyword.** A clean B/L is detected by the absence of known clausing words, and a soft clause by its wording. Unusual drafting can slip through (see the hard cases).
 - **Cost figures are assumptions.** The fee comes from 47A when stated. The courier cost, cost of funds and waiver days are defaults to replace with your bank's.
 - **The samples are synthetic.** They were built to exercise the rules, not taken from real trades.

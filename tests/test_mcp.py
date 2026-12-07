@@ -32,7 +32,7 @@ class Mcp(unittest.TestCase):
         self.assertEqual(body(3)["verdict"], "DO NOT ACCEPT AS DRAFTED")
         self.assertEqual([x["status"] for x in body(4)["log"]], ["accepted", "pending", "rejected"])
         self.assertEqual(body(5)["counts"]["discrepancy"], 4)
-        self.assertTrue(r[6]["result"]["isError"])  # missing documents: an error result, not a crash
+        self.assertEqual(r[6]["error"]["code"], -32602)  # missing documents: a JSON-RPC error, not a crash
 
 
 if __name__ == "__main__":

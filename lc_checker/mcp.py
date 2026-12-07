@@ -9,6 +9,7 @@ import sys
 from . import check
 from .amend import apply_amendments
 from .review import review
+from .rules import RULES
 
 TEXT = {"type": "string"}
 DOCS = {"type": "array", "items": {"type": "object", "properties": {"name": TEXT, "content": TEXT}, "required": ["name", "content"]}}
@@ -28,10 +29,28 @@ TOOLS = [
      "run": lambda a: apply_amendments(a["mt700"], a["amendments"])},
     {"name": "check_presentation",
      "description": "Check a presentation (invoice, B/L, certificates, packing list, insurance, cover letter as text) against an MT700, "
-                    "optionally amended: 19 UCP 600 / ISBP 821 rules, a remedy per discrepancy and the cost of presenting as-is vs fixing first.",
+                    f"optionally amended: {len(RULES)} UCP 600 / ISBP 821 rules, a remedy per discrepancy and the cost of presenting as-is vs fixing first.",
      "inputSchema": {"type": "object", "properties": {"mt700": TEXT, "documents": DOCS, "amendments": MT707S}, "required": ["mt700", "documents"]},
      "run": lambda a: check(a["mt700"], [(d["name"], d["content"]) for d in a["documents"]], use_llm=False, amendments=a.get("amendments"))},
 ]
+
+
+PY_TYPES = {"string": str, "array": list, "object": dict}
+
+
+def invalid(schema, value, where):
+    """First way value breaks the tool's inputSchema (types, required, array items, object properties), else None."""
+    if not isinstance(value, PY_TYPES[schema["type"]]):
+        return f"{where} must be a{'n' if schema['type'][0] in 'ao' else ''} {schema['type']}"
+    if schema["type"] == "array":
+        return next((p for i, v in enumerate(value) if (p := invalid(schema["items"], v, f"{where}[{i}]"))), None)
+    if schema["type"] == "object":
+        missing = [k for k in schema.get("required", ()) if k not in value]
+        if missing:
+            return f"{where}.{missing[0]} is required"
+        return next((p for k, sub in schema.get("properties", {}).items()
+                     if k in value and value[k] is not None and (p := invalid(sub, value[k], f"{where}.{k}"))), None)
+    return None
 
 
 def respond(msg):
@@ -54,10 +73,11 @@ def respond(msg):
         tool = next((t for t in TOOLS if t["name"] == params.get("name")), None)
         if not tool:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool {params.get('name')}"}}
+        args = params.get("arguments") or {}
+        problem = invalid(tool["inputSchema"], args, "arguments")
+        if problem:
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"invalid params: {problem}"}}
         try:
-            args = params.get("arguments") or {}
-            if not isinstance(args, dict):
-                raise ValueError("arguments must be an object")
             out = tool["run"](args)
             result = {"content": [{"type": "text", "text": json.dumps(out, default=str)}], "isError": False}
         except Exception as e:  # bad input: tell the model, keep the server up

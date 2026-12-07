@@ -100,18 +100,40 @@ class WorkerEntry(unittest.TestCase):
             def __init__(self, body, status=200, headers=None):
                 self.body, self.status, self.headers = json.loads(body), status, headers
         sys.modules["workers"] = types.SimpleNamespace(Response=Response, WorkerEntrypoint=object)
+        sys.modules["js"] = types.SimpleNamespace(Object=types.SimpleNamespace(fromEntries=dict))
+        sys.modules["pyodide"] = types.SimpleNamespace()
+        sys.modules["pyodide.ffi"] = types.SimpleNamespace(to_js=lambda x, dict_converter=None: x)
         sys.path.insert(0, str(ROOT / "worker"))
         import entry
         cls.entry = entry
 
-    def post(self, body, path="/api/check", length=None):
+    def post(self, body, path="/api/check", length=None, env=None, ip="203.0.113.7"):
         req = types.SimpleNamespace(url="https://x.dev" + path, method="POST",
-                                    headers={"Content-Length": str(len(body) if length is None else length)})
+                                    headers={"Content-Length": str(len(body) if length is None else length), "CF-Connecting-IP": ip})
 
         async def text():
             return body
         req.text = text
-        return asyncio.run(self.entry.Default().fetch(req))
+        worker = self.entry.Default()
+        worker.env = env or types.SimpleNamespace()
+        return asyncio.run(worker.fetch(req))
+
+    def test_rate_limit_per_ip(self):
+        class Limiter:  # the Workers Rate Limiting binding: {key} -> {success}
+            def __init__(self):
+                self.seen = {}
+
+            async def limit(self, opts):
+                self.seen[opts["key"]] = self.seen.get(opts["key"], 0) + 1
+                return types.SimpleNamespace(success=self.seen[opts["key"]] <= 30)
+        env = types.SimpleNamespace(API_LIMITER=Limiter())
+        codes = [self.post("{}", env=env).status for _ in range(32)]
+        self.assertEqual(codes, [400] * 30 + [429] * 2)
+        r = self.post("{}", env=env)
+        self.assertIn("too many requests", r.body["error"])
+        self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.post("{}", env=env, ip="198.51.100.1").status, 400)  # another IP has its own budget
+        self.assertIn('name = "API_LIMITER"', (ROOT / "wrangler.toml").read_text())
 
     def test_errors_never_show_internals(self):
         r = self.post("[" * 10000)
@@ -143,8 +165,40 @@ class McpGarbage(unittest.TestCase):
         replies = [json.loads(l) for l in out.stdout.splitlines()]
         self.assertEqual(len(replies), 6, out.stderr)
         self.assertEqual(replies[0]["error"]["code"], -32602)
-        self.assertTrue(replies[4]["result"]["isError"])
+        self.assertEqual(replies[4]["error"], {"code": -32602, "message": "invalid params: arguments must be an object"})
         self.assertEqual(replies[-1], {"jsonrpc": "2.0", "id": 3, "result": {}})
+
+
+class McpArgumentTypes(unittest.TestCase):
+    def test_wrong_types_get_a_json_rpc_error_naming_the_field(self):
+        from lc_checker.mcp import respond
+
+        def call(name, args):
+            return respond({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        cases = [("check_presentation", {"mt700": 5, "documents": []}, "arguments.mt700 must be a string"),
+                 ("check_presentation", {"mt700": LC}, "arguments.documents is required"),
+                 ("check_presentation", {"mt700": LC, "documents": "x"}, "arguments.documents must be an array"),
+                 ("check_presentation", {"mt700": LC, "documents": [{"name": "a", "content": 7}]}, "arguments.documents[0].content must be a string"),
+                 ("apply_amendments", {"mt700": LC, "amendments": [None]}, "arguments.amendments[0] must be a string"),
+                 ("review_lc_draft", {"mt700": LC, "contract": 5}, "arguments.contract must be a string")]
+        for name, args, msg in cases:
+            self.assertEqual(call(name, args)["error"], {"code": -32602, "message": "invalid params: " + msg})
+        self.assertFalse(call("check_presentation", {"mt700": LC, "documents": DOCS, "amendments": None})["result"]["isError"])
+
+
+class RuleCount(unittest.TestCase):
+    def test_every_surface_states_the_registry_count(self):
+        from lc_checker.mcp import TOOLS
+        from lc_checker.rules import RULES
+        n = len(RULES)
+        self.assertIn(f"{n} UCP 600", next(t for t in TOOLS if t["name"] == "check_presentation")["description"])
+        readme = (ROOT / "README.md").read_text()
+        self.assertIn(f"## The {n} presentation checks", readme)
+        section = readme.split(f"## The {n} presentation checks")[1].split("\n## ")[0]
+        self.assertEqual(len(re.findall(r"(?m)^\| \d+ \|", section)), n)  # one table row per rule
+        self.assertNotRegex(readme, rf"\b(?!{n}\b)\d+ (UCP 600|presentation rules)")
+        js = "".join(p.read_text() for p in (ROOT / "lc_checker" / "static" / "assets").glob("*.js"))
+        self.assertIn(f"runs `,{n},` UCP", js)  # __RULE_COUNT__ from vite.config.ts; rebuild ui/ after adding a rule
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ export function Presentation() {
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-4 pt-2">
         <h1 className="text-[40px] leading-[44px] font-[650] tracking-[-0.025em] text-balance">Check shipping documents against the letter of credit before the bank does.</h1>
         <p className="max-w-[520px] text-base leading-[25px] text-muted-foreground">
-          Load the MT700, any MT707 amendments and the presentation. LC Checker runs 19 UCP 600 and ISBP 821 checks and tells you
+          Load the MT700, any MT707 amendments and the presentation. LC Checker runs {__RULE_COUNT__} UCP 600 and ISBP 821 checks and tells you
           what the bank will refuse, with the field, the article, the fix, and what presenting as-is would cost.
         </p>
         <div className="max-w-[520px] overflow-hidden rounded-md border bg-card">
