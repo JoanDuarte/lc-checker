@@ -15,6 +15,9 @@ Port of transhipment: None
 Shipped on board date: 2026-10-22
 
 Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059
+Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105
+Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI
+Number of packages: 125 big bags
 Description: 5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore
 Gross weight (kg): 124,800
 Freight: PREPAID

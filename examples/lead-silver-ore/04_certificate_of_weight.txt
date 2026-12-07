@@ -7,6 +7,7 @@ Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg
 L/C No: LC-SAMPLE-260914
 Commodity: High grade lead/silver ore
 Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059
+Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105
 Method: weighbridge at warehouse, each container weighed loaded and empty
 
 Bags: 125 big bags

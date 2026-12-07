@@ -8,7 +8,7 @@ import base64
 import json
 import os
 
-from .parse import FIELD_LABELS, parse_date, parse_number, doc_kind
+from .parse import FIELD_LABELS, doc_kind, normalize_fields
 from .rules import Finding, REVIEW, name
 
 MODEL = os.environ.get("LC_CHECKER_MODEL", "claude-opus-5-5")
@@ -74,15 +74,7 @@ def extract(text=None, pdf_bytes=None, client=None):
         content.append({"type": "text", "text": "Document:\n" + text})
     content.append({"type": "text", "text": EXTRACT_PROMPT.format(fields=", ".join(FIELD_LABELS))})
     raw = _ask(content, EXTRACT_SCHEMA, client)
-    doc = {k: v for k, v in raw.items() if v not in (None, "")}
-    for f in ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross_weight_kg", "insured_amount", "originals"):
-        if f in doc:
-            doc[f] = parse_number(doc[f])
-    for f in ("date", "on_board_date", "presentation_date"):
-        if f in doc:
-            doc[f] = parse_date(doc[f])
-    if "containers" in doc:
-        doc["containers"] = sorted({c.strip().upper() for c in doc["containers"].split(",") if c.strip()})
+    doc = normalize_fields({k: v for k, v in raw.items() if v not in (None, "")})
     doc["raw"] = text or ""
     doc["kind"] = doc.get("kind") or (text and doc_kind(text))
     return doc

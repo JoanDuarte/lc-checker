@@ -212,17 +212,129 @@ def invoice_description(lc, docs):
 def data_consistency(lc, docs):
     """Art. 14(d): data in different documents must not conflict."""
     out = []
-    for field, label, tol in (("quantity_wmt", "net wet weight", 0.0005), ("gross_weight_kg", "gross weight", 0.5)):
+    for field, label, tol in (("quantity_wmt", "net wet weight", 0.0005), ("quantity_dmt", "net dry weight", 0.0005),
+                              ("gross_weight_kg", "gross weight", 0.5), ("packages", "number of packages", 0.5)):
         vals = {name(d["kind"]): d[field] for d in docs if d.get(field) is not None}
         if len(set(round(v / tol) for v in vals.values())) > 1:
             out.append(Finding("consistency", DISCREPANCY, ", ".join(vals), "UCP 600 Art. 14(d); ISBP 821 section A",
                                f"The {label} differs between documents: " + "; ".join(f"{k} {v:,.3f}" for k, v in vals.items()) + ".",
                                f"Align the {label} on every document with the certificate of weight."))
-    sets = {name(d["kind"]): tuple(d["containers"]) for d in docs if d.get("containers")}
-    if len(set(sets.values())) > 1:
-        out.append(Finding("consistency", DISCREPANCY, ", ".join(sets), "UCP 600 Art. 14(d)",
-                           "Container numbers differ between documents.", "Use the container numbers from the bill of lading everywhere."))
-    return out or [Finding("consistency", OK, "All", "UCP 600 Art. 14(d)", "Weights and container numbers agree across documents.")]
+    for field, label in (("containers", "Container numbers"), ("seals", "Seal numbers")):
+        sets = {name(d["kind"]): tuple(d[field]) for d in docs if d.get(field)}
+        if len(set(sets.values())) > 1:
+            base = sets.get("Bill of lading")
+            odd = [k for k, v in sets.items() if base and v != base] or list(sets)
+            out.append(Finding("consistency", DISCREPANCY, ", ".join(odd), "UCP 600 Art. 14(d); ISBP 821 section A",
+                               f"{label} differ between documents: " + "; ".join(f"{k} {', '.join(v)}" for k, v in sets.items()) + ".",
+                               f"Use the {label.lower()} from the bill of lading on every document."))
+    marks = {name(d["kind"]): d["marks"] for d in docs if d.get("marks")}
+    if len(marks) > 1:
+        ref = max(marks.values(), key=len)
+        odd = [k for k, v in marks.items() if v not in ref]
+        if odd:
+            out.append(Finding("consistency", DISCREPANCY, ", ".join(odd), "UCP 600 Art. 14(d); ISBP 821 section A",
+                               "Shipping marks conflict: " + "; ".join(f"{k} \"{v}\"" for k, v in marks.items()) + ".",
+                               "Marks may be shortened on some documents but must not conflict: copy them from the bill of lading."))
+    return out or [Finding("consistency", OK, "All", "UCP 600 Art. 14(d)",
+                           "Weights, packages, containers, seals and marks agree across documents.")]
+
+
+def credit_number(lc, docs):
+    """47A 'all documents must show this credit number'."""
+    if not any(re.search(r"(SHOW|QUOTE|INDICATE|BEAR|MENTION)\w*\s+(THIS|THE)\s+(CREDIT|L/C|LC)\s+(NUMBER|NO)", norm(c)) for c in lc["conditions"]):
+        return []
+    want = norm(lc["lc_number"])
+    missing = [name(d["kind"]) for d in docs if want not in norm(d.get("lc_number")) and want not in norm(d.get("raw"))]
+    if missing:
+        return [Finding("credit_number", DISCREPANCY, ", ".join(missing), "47A; UCP 600 Art. 14(a)",
+                        f"47A requires every document to show credit number {lc['lc_number']}; not found on: {', '.join(missing)}.",
+                        f"Add \"L/C No: {lc['lc_number']}\" to each of these documents.")]
+    return [Finding("credit_number", OK, "All", "47A", f"Every document shows credit number {lc['lc_number']}.")]
+
+
+def invoice_references(lc, docs):
+    """46A invoice clause 'showing contract number and B/L date'."""
+    inv = by_kind(docs).get("commercial_invoice")
+    req = norm(lc["required_docs"].get("commercial_invoice", {}).get("text"))
+    if not inv or "SHOWING" not in req:
+        return []
+    out, raw = [], norm(inv.get("raw"))
+    m = re.search(r"CONTRACT NO\.?\s*([A-Z0-9/-]+)", lc["goods"].upper())
+    if "CONTRACT NUMBER" in req and m and norm(m.group(1)) not in raw:
+        out.append(Finding("invoice_references", DISCREPANCY, "Commercial invoice", "46A; UCP 600 Art. 14(a)",
+                           f"46A asks the invoice to show the contract number; {m.group(1)} (45A) is not on it.",
+                           f"Re-issue the invoice showing contract no. {m.group(1)}."))
+    s = shipment_date(docs)
+    if "B/L DATE" in req and s and str(s) not in (inv.get("raw") or "") and s.strftime("%d %b %Y").upper() not in raw:
+        out.append(Finding("invoice_references", DISCREPANCY, "Commercial invoice", "46A; UCP 600 Art. 14(a)",
+                           f"46A asks the invoice to show the B/L date; {s} is not on it.", f"Re-issue the invoice showing B/L date {s}."))
+    return out or [Finding("invoice_references", OK, "Commercial invoice", "46A", "Invoice shows the references 46A asks for.")]
+
+
+def notify_party(lc, docs):
+    bl = by_kind(docs).get("bill_of_lading")
+    req = norm(lc["required_docs"].get("bill_of_lading", {}).get("text"))
+    if not bl or "NOTIFY" not in req:
+        return []
+    who = req.split("NOTIFY", 1)[1].strip()
+    want = norm(lc["applicant"])[:15] if who.startswith("APPLICANT") else who[:15]
+    got = norm(bl.get("notify"))
+    if not got:
+        return [Finding("notify_party", NOT_CHECKED, "Bill of lading", "46A", "No notify party found on the bill of lading.")]
+    if want not in got:
+        return [Finding("notify_party", DISCREPANCY, "Bill of lading", "46A; ISBP 821 section E",
+                        f"Notify party is \"{bl.get('notify')}\"; 46A says notify {'the applicant, ' + lc['applicant'] if who.startswith('APPLICANT') else who.title()}.",
+                        "Ask the carrier to correct the notify party.")]
+    return [Finding("notify_party", OK, "Bill of lading", "46A", "Notify party as 46A requires.")]
+
+
+def on_board_and_charter(lc, docs):
+    """Art. 20(a)(ii): shipped on board (pre-printed or notation); Art. 20(a)(vi): not subject to a charter party."""
+    bl = by_kind(docs).get("bill_of_lading")
+    if not bl:
+        return []
+    out, raw = [], norm(bl.get("raw"))
+    if "RECEIVED FOR SHIPMENT" in raw and not bl.get("on_board_date"):
+        out.append(Finding("on_board", DISCREPANCY, "Bill of lading", "UCP 600 Art. 20(a)(ii)",
+                           "Received-for-shipment B/L with no dated on-board notation.",
+                           "Have the carrier add a dated on-board notation naming the vessel."))
+    allows_cp = "CHARTER PARTY" in norm(lc["required_docs"].get("bill_of_lading", {}).get("text")) and "NOT ACCEPTABLE" not in norm(
+        lc["required_docs"].get("bill_of_lading", {}).get("text"))
+    if "CHARTER PART" in raw and not allows_cp:
+        out.append(Finding("charter_party", DISCREPANCY, "Bill of lading", "UCP 600 Art. 20(a)(vi), 22",
+                           "B/L says it is subject to a charter party; the credit asks for an ocean B/L (Art. 20).",
+                           "Obtain a liner B/L, or ask the applicant to amend 46A to accept a charter party B/L (Art. 22)."))
+    return out or [Finding("on_board", OK, "Bill of lading", "UCP 600 Art. 20(a)(ii), (vi)", "Shipped on board, not subject to a charter party.")]
+
+
+def concentrate_math(lc, docs):
+    """Dry/wet weights and the provisional invoice: DMT = WMT x (1 - moisture); payable = 46A % x price x DMT."""
+    out = []
+    for d in docs:
+        w, m, dry = d.get("quantity_wmt"), d.get("moisture"), d.get("quantity_dmt")
+        if None not in (w, m, dry) and abs(w * (1 - m / 100) - dry) > 0.0015 + 1e-9:
+            out.append(Finding("dry_weight", REVIEW, name(d["kind"]), "UCP 600 Art. 14(d)",
+                               f"{w:,.3f} WMT at {m:.2f}% moisture is {w * (1 - m / 100):,.3f} DMT; the document shows {dry:,.3f} DMT.",
+                               "Check the dry weight against the certificate of weight before presenting."))
+    inv = by_kind(docs).get("commercial_invoice")
+    req = norm(lc["required_docs"].get("commercial_invoice", {}).get("text"))
+    pct = re.search(r"FOR (\d+) PCT OF THE (PROVISIONAL|GROSS|INVOICE) VALUE", req)
+    if inv and pct and inv.get("gross_value") and inv.get("amount"):
+        want = inv["gross_value"] * int(pct.group(1)) / 100
+        if abs(inv["amount"] - want) > 0.01:
+            out.append(Finding("provisional_invoice", DISCREPANCY, "Commercial invoice", "46A; UCP 600 Art. 18(b)",
+                               f"Amount payable {money(inv['amount'], lc['currency'])}; 46A asks for {pct.group(1)}% of the provisional value "
+                               f"{money(inv['gross_value'], lc['currency'])} = {money(want, lc['currency'])}.",
+                               f"Re-issue the invoice claiming {money(want, lc['currency'])}."))
+    if inv and inv.get("price") and inv.get("quantity_dmt") and inv.get("gross_value"):
+        calc = inv["price"] * inv["quantity_dmt"]
+        if abs(calc - inv["gross_value"]) > 0.01 * max(1, inv["quantity_dmt"]):
+            out.append(Finding("provisional_invoice", REVIEW, "Commercial invoice", "UCP 600 Art. 18; ISBP 821 section C",
+                               f"{inv['price']:,.2f} × {inv['quantity_dmt']:,.3f} DMT = {money(calc, lc['currency'])}; "
+                               f"the invoice shows a provisional value of {money(inv['gross_value'], lc['currency'])}.",
+                               "Recalculate the provisional value before presenting."))
+    return out or ([Finding("provisional_invoice", OK, "Commercial invoice", "46A", "Dry weights and provisional amount add up.")]
+                   if inv and pct else [])
 
 
 def bill_of_lading(lc, docs):
@@ -290,7 +402,8 @@ def insurance(lc, docs):
 
 
 RULES = [required_documents, originals, expiry, presentation_period, latest_shipment, ports, transhipment,
-         invoice_basics, amount, quantity, invoice_description, data_consistency, bill_of_lading, insurance]
+         invoice_basics, amount, quantity, invoice_description, data_consistency, bill_of_lading, insurance,
+         credit_number, invoice_references, notify_party, on_board_and_charter, concentrate_math]
 
 
 def run_rules(lc, docs):

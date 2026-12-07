@@ -164,7 +164,18 @@ FIELD_LABELS = {
     "endorsement": ["endorsement", "endorsed"],
     "cover": ["conditions", "clauses", "cover"],
     "presentation_date": ["presentation date", "date of presentation"],
+    "seals": ["seal nos", "seal numbers", "seal no", "seals"],
+    "marks": ["marks", "shipping marks", "marks and numbers"],
+    "packages": ["number of packages", "total packages", "total bags", "bags", "packages"],
+    "notify": ["notify party", "notify"],
+    "moisture": ["moisture", "moisture content"],
+    "price": ["provisional price", "unit price", "price"],
+    "contract_number": ["contract no", "contract number"],
 }
+
+NUMBER_FIELDS = ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross_weight_kg", "insured_amount",
+                 "originals", "packages", "moisture", "price")
+DATE_FIELDS = ("date", "on_board_date", "presentation_date")
 
 TITLE_KINDS = [("cover_letter", ["COVER LETTER", "PRESENTATION OF DOCUMENTS"])] + DOC_KEYWORDS
 
@@ -209,12 +220,21 @@ def parse_document(text, name=""):
             if label in kv:
                 doc[field] = kv[label]
                 break
-    for f in ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross_weight_kg", "insured_amount", "originals"):
-        if f in doc:
+    return normalize_fields(doc)
+
+
+def normalize_fields(doc):
+    """Turn raw string values into numbers, dates and sets (shared by the text parser and the LLM extractor)."""
+    for f in NUMBER_FIELDS:
+        if isinstance(doc.get(f), str):
             doc[f] = parse_number(doc[f])
-    for f in ("date", "on_board_date", "presentation_date"):
-        if f in doc:
+    for f in DATE_FIELDS:
+        if isinstance(doc.get(f), str):
             doc[f] = parse_date(doc[f])
-    if "containers" in doc:
+    if isinstance(doc.get("containers"), str):
         doc["containers"] = sorted(set(re.findall(r"[A-Z]{4}\d{7}", doc["containers"].upper())))
+    if isinstance(doc.get("seals"), str):
+        doc["seals"] = sorted(set(re.findall(r"[A-Z]{0,6}\d{4,}", doc["seals"].upper().replace(" ", ""))))
+    if isinstance(doc.get("marks"), str):
+        doc["marks"] = " ".join(re.sub(r"[^A-Z0-9/-]", " ", doc["marks"].upper()).split())
     return doc
