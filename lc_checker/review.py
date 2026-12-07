@@ -194,21 +194,25 @@ def docs_after_arrival(lc, t):
     if not hit:
         return []
     tag, item, m = hit
-    if two_draws(t):
+    balance_days = two_draws(t)
+    room = (lc["expiry_date"] - lc["latest_shipment"]).days if lc["latest_shipment"] else None
+    if balance_days and (room is None or room >= balance_days):
         return [Risk("B4 docs-after-arrival", NOTE, tag, "Final documents settle a separate balance drawing", quote(item),
-                     "Provisional drawing against loading documents, balance against the final invoice with its own presentation "
-                     "period: the usual concentrate structure. Check the expiry leaves time for the destination weight and assay.")]
+                     f"Provisional drawing against loading documents, balance against the final invoice within {balance_days} days: "
+                     "the usual concentrate structure. Check the voyage plus destination weight and assay fit before expiry.")]
+    late = (f" The balance drawing allows {balance_days} days but the expiry leaves only {room} after the latest shipment date."
+            if balance_days else "")
     return [Risk("B4 docs-after-arrival", AMEND, tag, "Required document only exists after the cargo arrives", quote(item),
-                 f"Documents issued at the discharge port or after final settlement cannot exist within {lc['presentation_days']} days of shipment: the presentation will be late.",
+                 f"Documents issued at the discharge port or after final settlement cannot exist within {lc['presentation_days']} days of shipment: the presentation will be late." + late,
                  "CERTIFICATES OF WEIGHT AND QUALITY ISSUED AT THE LOADING PORT ARE FINAL FOR L/C PURPOSES. FINAL SETTLEMENT OUTSIDE THE CREDIT.")]
 
 
 def two_draws(t):
-    """Provisional drawing of 90-95% plus a balance / final-invoice drawing with its own presentation period."""
+    """Provisional drawing of 90-95% plus a balance / final-invoice drawing with its own presentation period -> its days, else 0."""
     text = flat(" ".join(t.get(k, "") for k in ("45A", "46A", "47A", "48")))
     partial = re.search(r"\b9[0-5](\.\d+)?\s*(PCT|%|PERCENT)", text)
-    balance = re.search(r"(BALANCE|FINAL INVOICE|REMAINING \d+\s*(PCT|%)).{0,160}WITHIN \d+ (CALENDAR |BANKING |WORKING )?DAYS", text)
-    return bool(partial and balance)
+    balance = re.search(r"(BALANCE|FINAL INVOICE|REMAINING \d+\s*(PCT|%)).{0,160}WITHIN (\d+) (CALENDAR |BANKING |WORKING )?DAYS", text)
+    return int(balance.group(3)) if partial and balance else 0
 
 
 def copy_set_deadline(lc, t):
@@ -218,8 +222,10 @@ def copy_set_deadline(lc, t):
         return []
     tag, item, m = hit
     n, unit = int(m.group(4)), m.group(5)
+    # 3 banking days can span a weekend: hours and calendar (or plain) days need 2 more to give the same time
+    banking = re.match(r"(BANKING|WORKING|BUSINESS)", unit)
     days = n / 24 if unit == "HOURS" else n
-    if days >= COPY_SET_MIN_BANKING_DAYS and "CALENDAR" not in unit:
+    if days >= COPY_SET_MIN_BANKING_DAYS + (0 if banking else 2):
         return []
     return [Risk("B6 copy-set-deadline", NEGOTIATE, tag, "Copies to the buyer on a very short deadline", quote(item),
                  f"{n} {unit.lower()} to send the non-negotiable set leaves no margin for a late carrier or inspector; "

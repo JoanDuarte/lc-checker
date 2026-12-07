@@ -82,14 +82,18 @@ class SingleChecks(unittest.TestCase):
     def test_destination_documents_with_a_balance_drawing_are_a_note(self):
         text = add_47a(FINAL, "CERTIFICATE OF WEIGHT ISSUED AT THE DISCHARGE PORT FOR THE FINAL INVOICE.")
         self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["amend"])
-        text = add_47a(text, "BALANCE DRAWING AGAINST FINAL INVOICE, TO BE PRESENTED WITHIN 60 DAYS AFTER DISCHARGE.")
+        text = add_47a(text, "BALANCE DRAWING AGAINST FINAL INVOICE, TO BE PRESENTED WITHIN 25 DAYS AFTER DISCHARGE.")
         self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["note"])
+        # the balance drawing needs an expiry that leaves it time; otherwise it stays an amend
+        self.assertEqual([r["severity"] for r in review(text.replace("WITHIN 25 DAYS", "WITHIN 90 DAYS"))["risks"] if r["id"].startswith("B4")], ["amend"])
 
     def test_copy_set_deadline(self):
         clause = "BENEFICIARY'S CERTIFICATE THAT ONE SET OF NON-NEGOTIABLE DOCUMENTS HAS BEEN SENT TO THE APPLICANT WITHIN {} AFTER SHIPMENT."
         self.assertTrue(self.flagged(add_47a(FINAL, clause.format("48 HOURS")), "B6"))
         self.assertTrue(self.flagged(add_47a(FINAL, clause.format("2 BANKING DAYS")), "B6"))
         self.assertFalse(self.flagged(add_47a(FINAL, clause.format("5 BANKING DAYS")), "B6"))
+        self.assertTrue(self.flagged(add_47a(FINAL, clause.format("4 DAYS")), "B6"))       # calendar: may hold only 2 banking days
+        self.assertFalse(self.flagged(add_47a(FINAL, clause.format("10 CALENDAR DAYS")), "B6"))
 
     def test_sanctions_discretion(self):
         self.assertTrue(self.flagged(add_47a(FINAL, "THE BANK RESERVES THE RIGHT TO REFUSE ANY TRANSACTION IN ACCORDANCE WITH ITS INTERNAL SANCTIONS POLICY."), "A8"))

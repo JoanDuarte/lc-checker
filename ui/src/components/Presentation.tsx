@@ -13,6 +13,8 @@ const VERDICT: Record<string, [Tone, string]> = {
   REVIEW: ["review", "To review: wording the rules could not settle"],
   COMPLIANT: ["passed", "Complying: no discrepancies found"],
 }
+// "PORT OF DURBAN, SOUTH AFRICA" -> "Durban"
+const place = (p: string) => p.replace(/^PORT OF /i, "").split(",")[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : w.endsWith("y") ? "" : "s"}`.replace(/y$/, n === 1 ? "y" : "ies")
 
 export function Presentation() {
@@ -91,9 +93,9 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_420px]">
-          <h1 className="text-[28px] leading-8 font-[650] tracking-[-0.02em]">{r.lc.beneficiary} → {r.lc.applicant}</h1>
+          <h1 className="text-[28px] leading-8 font-[650] tracking-[-0.02em]">{place(r.lc.port_of_loading)} → {place(r.lc.port_of_discharge)}</h1>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
-            <Code>{r.lc.lc_number}</Code> · {money(r.lc.currency, r.lc.amount)} · expires {r.lc.expiry_date} · latest shipment {r.lc.latest_shipment}
+            <Code>{r.lc.lc_number}</Code> · {money(r.lc.currency, r.lc.amount)} · expires {r.lc.expiry_date} · latest shipment {r.lc.latest_shipment} · {r.lc.beneficiary} → {r.lc.applicant}
           </p>
         </div>
         <div className="flex gap-2">

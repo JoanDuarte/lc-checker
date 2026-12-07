@@ -50,7 +50,7 @@ The samples are synthetic: 125 WMT of high-grade lead/silver ore, Durban to Shan
 | 3 | Commercial invoice | "Lead concentrate with silver content" ≠ 45A "High grade lead/silver ore" | Art. 18(c); ISBP 821 C | Beneficiary, ~1 day |
 | 4 | Insurance certificate | Insured USD 281,830.68; minimum is 110% of CIF = USD 344,459.72 | Art. 28(f)(ii) | Insurer, ~2 days |
 
-Verdict: `DISCREPANT`, with 15 checks passed. Two costs follow. Presenting as-is costs about USD 737 (the 47A fee plus 10 days of funding while the buyer decides on a waiver). Fixing first costs about USD 1,035 and still leaves one discrepancy, because stale documents cannot be re-issued. Every figure is an assumption you can override with `--costs`.
+Verdict: `DISCREPANT`, with 15 checks passed. Two costs follow. Presenting as-is costs about USD 737 (the 47A fee plus 10 days of funding while the buyer decides on a waiver). Fixing first costs about USD 1,211 (15 days, waiting for the carrier) and still leaves one discrepancy, because stale documents cannot be re-issued. Every figure is an assumption you can override with `--costs`.
 
 ![CLI demo](docs/cli-demo.gif)
 
