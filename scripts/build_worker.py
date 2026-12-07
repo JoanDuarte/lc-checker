@@ -17,7 +17,7 @@ shutil.rmtree(DIST, ignore_errors=True)
 (DIST / "worker" / "lc_checker").mkdir(parents=True)
 shutil.copy(ROOT / "worker" / "entry.py", DIST / "worker")
 for p in (ROOT / "lc_checker").glob("*.py"):
-    if p.name not in ("web.py", "__main__.py", "mcp.py"):
+    if p.name not in ("web.py", "__main__.py"):
         shutil.copy(p, DIST / "worker" / "lc_checker")
 
 shutil.copytree(ROOT / "lc_checker" / "static", DIST / "site")

@@ -16,3 +16,18 @@ directory = "dist/site"
 name = "API_LIMITER"
 namespace_id = "1001"
 simple = { limit = 30, period = 60 }
+
+# Workers Logs: every request writes one JSON line (lc_checker/obs.py); queryable in the dashboard.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# Request metrics (route, outcome, status, tool, verdict, latency). The dataset is created on first write.
+[[analytics_engine_datasets]]
+binding = "METRICS"
+dataset = "lc_checker_requests"
+
+# Remote MCP auth (POST /mcp): MCP_ISSUER and MCP_AUDIENCE are set as secrets, never here:
+#   npx wrangler secret put MCP_ISSUER     # e.g. https://login.microsoftonline.com/<tenant-id>/v2.0
+#   npx wrangler secret put MCP_AUDIENCE   # e.g. api://lc-checker
+# Without them /mcp answers 503 (fails closed). See docs/mcp-auth.md.

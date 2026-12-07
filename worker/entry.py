@@ -1,10 +1,19 @@
-"""Cloudflare Python Worker: POST /api/check and /api/review run the rules engine. The UI and
-/api/sample are static assets built by scripts/build_worker.py (see wrangler.toml); their headers are in _headers."""
+"""Cloudflare Python Worker.
+
+POST /api/check, /api/review   the rules engine for the public demo (no auth, rate limited per IP)
+POST /mcp                      remote MCP (Streamable HTTP), OAuth bearer token from the company IdP (lc_checker/auth.py)
+GET  /.well-known/oauth-protected-resource[/mcp]   where MCP clients find the IdP
+
+The UI and /api/sample are static assets built by scripts/build_worker.py (see wrangler.toml); their headers are in
+_headers. Every request leaves one JSON log line (lc_checker/obs.py) and, if the METRICS binding exists, one
+Analytics Engine data point."""
 import json
+import time
 import traceback
 
 from workers import Response, WorkerEntrypoint
 
+from lc_checker import obs, remote
 from lc_checker.api import handle, loads
 
 MAX_BODY = 2 * 1024 * 1024
@@ -14,10 +23,14 @@ HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Cache-Control": "no-store",
 }
+USED_HEADERS = ("authorization", "origin", "content-length", "cf-ray")
+CONFIG = ("MCP_ISSUER", "MCP_AUDIENCE", "MCP_JWKS_URL", "MCP_SCOPES", "MCP_READER_ROLE", "MCP_ADMIN_ROLE",
+          "MCP_DEV_TOKEN", "LC_ENV")
 
 
-def reply(body, status=200):
-    return Response(json.dumps(body, default=str), status=status, headers=HEADERS)
+def reply(body, status=200, rid="", extra=None):
+    text = body if isinstance(body, str) else json.dumps(body, default=str)
+    return Response(text, status=status, headers={**HEADERS, "X-Request-Id": rid, **(extra or {})})
 
 
 def demo_notes(notes):
@@ -27,37 +40,93 @@ def demo_notes(notes):
             n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in notes]
 
 
+def js_obj(d):
+    from js import Object
+    from pyodide.ffi import to_js
+    return to_js(d, dict_converter=Object.fromEntries)
+
+
 async def allowed(env, request):
     """Workers Rate Limiting binding, keyed by client IP (wrangler.toml [[ratelimits]]). No binding: no limit."""
     limiter = getattr(env, "API_LIMITER", None)
     if limiter is None:
         return True
-    from js import Object
-    from pyodide.ffi import to_js
     key = request.headers.get("CF-Connecting-IP") or "unknown"
-    outcome = await limiter.limit(to_js({"key": key}, dict_converter=Object.fromEntries))
+    outcome = await limiter.limit(js_obj({"key": key}))
     return bool(outcome.success)
+
+
+async def fetch_json(url):
+    from js import fetch
+    r = await fetch(url)
+    if not r.ok:
+        raise ValueError(f"{url}: HTTP {r.status}")
+    return (await r.json()).to_py()
+
+
+def record(env, rec):
+    """Log line to Workers Logs; data point to Analytics Engine (optional binding: dev and forks work without it)."""
+    obs.emit(rec)
+    metrics = getattr(env, "METRICS", None)
+    if metrics is not None:
+        try:
+            metrics.writeDataPoint(js_obj({"indexes": [rec["route"]],
+                                           "blobs": [rec["route"], rec["outcome"], str(rec["status"]), rec.get("tool") or "",
+                                                     rec.get("verdict") or "", rec.get("role") or ""],
+                                           "doubles": [rec["latency_ms"], rec["status"]]}))
+        except Exception:  # metrics must never fail a request
+            traceback.print_exc()
+
+
+async def api(request, path, rid):
+    """The public demo routes, unchanged: (Response, log fields)."""
+    if int(request.headers.get("Content-Length") or 0) > MAX_BODY:  # refuse before reading it into memory
+        return reply({"error": "upload too large (2 MB max)"}, 413, rid), {}
+    text = await request.text()
+    if len(text.encode()) > MAX_BODY:  # chunked bodies have no Content-Length
+        return reply({"error": "upload too large (2 MB max)"}, 413, rid), {}
+    try:
+        out = handle(path, loads(text), use_llm=False)
+    except ValueError as e:  # bad input (JSONDecodeError is one): say what, never how
+        return reply({"error": str(e)[:300]}, 400, rid), {}
+    if "notes" in out:
+        out["notes"] = demo_notes(out["notes"])
+    return reply(out, 200, rid), {"verdict": out.get("verdict"), "findings": (out.get("counts") or {}).get("discrepancy")}
 
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
-        path = "/" + request.url.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]
-        if request.method != "POST" or path not in ("/api/check", "/api/review"):
-            return reply({"error": "not found"}, 404)
-        if not await allowed(self.env, request):
-            return reply({"error": "too many requests: at most 30 a minute, try again shortly"}, 429)
-        if int(request.headers.get("Content-Length") or 0) > MAX_BODY:  # refuse before reading it into memory
-            return reply({"error": "upload too large (2 MB max)"}, 413)
-        text = await request.text()
-        if len(text.encode()) > MAX_BODY:  # chunked bodies have no Content-Length
-            return reply({"error": "upload too large (2 MB max)"}, 413)
+        started = time.time()
+        headers = {k: v for k in USED_HEADERS if (v := request.headers.get(k))}
+        rid = obs.request_id(headers)
+        scheme, rest = request.url.split("://", 1)
+        base, path = f"{scheme}://{rest.split('/', 1)[0]}", "/" + rest.split("/", 1)[-1].split("?")[0] if "/" in rest else "/"
+        fields = {}
         try:
-            out = handle(path, loads(text), use_llm=False)
-        except ValueError as e:  # bad input (JSONDecodeError is one): say what, never how
-            return reply({"error": str(e)[:300]}, 400)
+            is_api = request.method == "POST" and path in ("/api/check", "/api/review")
+            if is_api or path == "/mcp":
+                if not await allowed(self.env, request):
+                    resp = reply({"error": "too many requests: at most 30 a minute, try again shortly"}, 429, rid)
+                elif is_api:
+                    resp, fields = await api(request, path, rid)
+                else:
+                    resp, fields = await self.mcp(request, path, headers, base, rid)
+            elif path in remote.METADATA_PATHS:
+                resp, fields = await self.mcp(request, path, headers, base, rid)
+            else:
+                resp = reply({"error": "not found"}, 404, rid)
         except Exception:  # a bug: log it, don't show internals
             traceback.print_exc()
-            return reply({"error": "internal error checking these documents"}, 500)
-        if "notes" in out:
-            out["notes"] = demo_notes(out["notes"])
-        return reply(out)
+            resp = reply({"error": "internal error"}, 500, rid)
+        record(self.env, obs.line(rid, request.method, path, resp.status, started, **fields))
+        return resp
+
+    async def mcp(self, request, path, headers, base, rid):
+        cfg = {k: v for k in CONFIG if isinstance(v := getattr(self.env, k, None), str) and v}
+        if int(headers.get("content-length") or 0) > MAX_BODY:
+            return reply({"error": "request too large (2 MB max)"}, 413, rid), {}
+        body = await request.text() if request.method == "POST" else ""
+        extra = {"bindings": {"rate_limit": getattr(self.env, "API_LIMITER", None) is not None,
+                              "analytics_engine": getattr(self.env, "METRICS", None) is not None}}
+        r = await remote.handle(request.method, path, headers, body, cfg, fetch_json, base, extra)
+        return reply(r.text(), r.status, rid, r.headers), {"outcome": r.fields.pop("outcome", None), **r.fields}

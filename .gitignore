@@ -5,3 +5,5 @@ docs/_video/
 uv.lock
 dist/
 .wrangler/
+.dev.vars
+.env
