@@ -17,6 +17,7 @@ demo = ["playwright"]                 # scripts/record_demo.py (screenshots + vi
 [project.scripts]
 lc-checker = "lc_checker.__main__:main"
 lc-checker-web = "lc_checker.web:main"
+lc-checker-mcp = "lc_checker.mcp:main"
 
 [tool.setuptools]
 packages = ["lc_checker"]
