@@ -1,0 +1,220 @@
+"""Turn an MT700 and plain-text trade documents into flat field dicts.
+
+The rules in rules.py read only these dicts, so a field can come from this
+deterministic parser or from the optional LLM extractor (llm.py).
+"""
+import re
+from datetime import date
+
+# ---------------------------------------------------------------- MT700
+
+def parse_swift_date(s):
+    """YYMMDD -> date (SWIFT uses 2-digit years)."""
+    s = s.strip()[:6]
+    return date(2000 + int(s[:2]), int(s[2:4]), int(s[4:6]))
+
+
+def parse_swift_amount(s):
+    """'USD300000,00' -> ('USD', 300000.0). SWIFT uses a comma as decimal mark."""
+    m = re.match(r"\s*([A-Z]{3})\s*([\d.,]+)", s)
+    if not m:
+        raise ValueError(f"bad 32B amount: {s!r}")
+    return m.group(1), float(m.group(2).replace(",", "."))
+
+
+def mt700_tags(text):
+    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values."""
+    tags, cur = {}, None
+    for line in text.splitlines():
+        m = re.match(r"^:(\d{2}[A-Z]?):(.*)$", line.strip())
+        if m:
+            cur = m.group(1)
+            tags[cur] = m.group(2).strip()
+        elif cur and line.strip():
+            tags[cur] += "\n" + line.strip()
+    return tags
+
+
+def split_items(block):
+    """46A/47A list items start with '+' (SWIFT convention)."""
+    items = re.split(r"(?m)^\s*\+", "\n" + block)
+    return [" ".join(i.split()) for i in items if i.strip()]
+
+
+DOC_KEYWORDS = [  # order matters: first match wins
+    ("insurance", ["INSURANCE"]),
+    ("bill_of_lading", ["BILL OF LADING", "BILLS OF LADING", "B/L"]),
+    ("certificate_of_quality", ["CERTIFICATE OF QUALITY", "QUALITY CERTIFICATE", "CERTIFICATE OF ANALYSIS"]),
+    ("certificate_of_weight", ["CERTIFICATE OF WEIGHT", "WEIGHT CERTIFICATE"]),
+    ("packing_list", ["PACKING LIST"]),
+    ("commercial_invoice", ["COMMERCIAL INVOICE", "INVOICE"]),
+]
+
+DOC_NAMES = {
+    "commercial_invoice": "Commercial invoice",
+    "bill_of_lading": "Bill of lading",
+    "certificate_of_quality": "Certificate of quality",
+    "certificate_of_weight": "Certificate of weight",
+    "packing_list": "Packing list",
+    "insurance": "Insurance certificate",
+    "cover_letter": "Cover letter",
+}
+
+WORD_NUMS = {"ONE": 1, "TWO": 2, "THREE": 3, "FOUR": 4, "DUPLICATE": 2, "TRIPLICATE": 3}
+
+
+def classify(text):
+    """Kind whose keyword appears earliest ('INVOICE ... SHOWING B/L DATE' is an invoice)."""
+    up = text.upper()
+    hits = [(up.find(w), i, kind) for i, (kind, words) in enumerate(DOC_KEYWORDS) for w in words if w in up]
+    return min(hits)[2] if hits else None
+
+
+def originals_required(item):
+    """How many originals a 46A item asks for (None if it doesn't say)."""
+    up = item.upper()
+    m = re.search(r"FULL SET\s*\(?\s*(\d)\s*/\s*(\d)", up)
+    if m:
+        return int(m.group(2))
+    m = re.search(r"\b(\d+|ONE|TWO|THREE|FOUR)\s+ORIGINALS?\b", up)
+    if m:
+        v = m.group(1)
+        return int(v) if v.isdigit() else WORD_NUMS[v]
+    m = re.search(r"\bIN (DUPLICATE|TRIPLICATE)\b", up)
+    if m:
+        return WORD_NUMS[m.group(1)]
+    return None
+
+
+def parse_mt700(text):
+    t = mt700_tags(text)
+    missing = [tag for tag in ("20", "31D", "32B", "45A", "46A") if tag not in t]
+    if missing:
+        raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
+    currency, amount = parse_swift_amount(t["32B"])
+    tol = (0.0, 0.0)
+    if "39A" in t:
+        plus, minus = t["39A"].split("/")
+        tol = (float(plus) / 100, float(minus) / 100)
+    expiry = t["31D"].split()
+    required = {}
+    for item in split_items(t.get("46A", "")):
+        kind = classify(item)
+        if kind:
+            required[kind] = {"text": item, "originals": originals_required(item)}
+    goods = t.get("45A", "")
+    goods_lines = [l.strip() for l in goods.splitlines() if l.strip()]
+    period = re.search(r"(\d+)\s*DAYS", t.get("48", ""))
+    qty = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", goods.upper().replace("\n", " "))
+    return {
+        "lc_number": t.get("20", "").strip(),
+        "issue_date": parse_swift_date(t["31C"]) if "31C" in t else None,
+        "rules": t.get("40E", "").strip(),
+        "expiry_date": parse_swift_date(expiry[0]),
+        "expiry_place": " ".join(expiry[1:]),
+        "applicant": t.get("50", "").splitlines()[0] if t.get("50") else "",
+        "beneficiary": t.get("59", "").splitlines()[0] if t.get("59") else "",
+        "currency": currency,
+        "amount": amount,
+        "tolerance": tol,
+        "partial_shipments": t.get("43P", "").strip().upper(),
+        "transhipment": t.get("43T", "").strip().upper(),
+        "port_of_loading": t.get("44E", "").strip(),
+        "port_of_discharge": t.get("44F", "").strip(),
+        "latest_shipment": parse_swift_date(t["44C"]) if "44C" in t else None,
+        "goods": goods,
+        "goods_core": goods_lines[0].lstrip("+").strip() if goods_lines else "",
+        "incoterm": next((w for w in ("CIF", "CIP", "FOB", "CFR", "FCA") if re.search(rf"\b{w}\b", goods.upper())), None),
+        "quantity": float(qty.group(1).replace(",", "")) if qty else None,
+        "quantity_unit": qty.group(2) if qty else None,
+        "quantity_tol": float(qty.group(3)) / 100 if qty else None,
+        "required_docs": required,
+        "conditions": split_items(t.get("47A", "")),
+        "presentation_days": int(period.group(1)) if period else 21,  # UCP 14(c) default
+    }
+
+# ---------------------------------------------------------------- documents
+
+# field -> labels that may carry it on a document ("Label: value" lines)
+FIELD_LABELS = {
+    "number": ["invoice no", "b/l no", "bill of lading no", "certificate no", "policy no", "packing list no", "reference"],
+    "date": ["date", "date of issue", "issue date", "invoice date"],
+    "issuer": ["issuer", "issued by", "seller", "shipper", "carrier", "insurer", "inspection company"],
+    "made_out_to": ["buyer", "made out to", "invoicee", "bill to"],
+    "lc_number": ["l/c no", "lc no", "documentary credit no", "credit number"],
+    "description": ["description of goods", "description", "commodity", "goods"],
+    "currency": ["currency"],
+    "gross_value": ["gross provisional value", "gross value", "total value"],
+    "amount": ["amount payable", "amount claimed", "amount due", "invoice amount"],
+    "quantity_wmt": ["net wet weight", "quantity (wmt)", "quantity"],
+    "quantity_dmt": ["net dry weight", "quantity (dmt)", "dry metric tonnes"],
+    "gross_weight_kg": ["gross weight (kg)", "gross weight"],
+    "incoterm": ["incoterm", "delivery terms", "terms of delivery"],
+    "on_board_date": ["shipped on board date", "on board date", "laden on board"],
+    "port_of_loading": ["port of loading"],
+    "port_of_discharge": ["port of discharge"],
+    "transhipment_port": ["port of transhipment", "transhipment"],
+    "vessel": ["vessel", "ocean vessel"],
+    "consignee": ["consignee"],
+    "freight": ["freight"],
+    "containers": ["container nos", "container numbers", "containers"],
+    "originals": ["originals", "number of originals", "no. of original b/l"],
+    "insured_amount": ["insured amount", "sum insured", "amount insured"],
+    "insured_currency": ["insured currency"],
+    "endorsement": ["endorsement", "endorsed"],
+    "cover": ["conditions", "clauses", "cover"],
+    "presentation_date": ["presentation date", "date of presentation"],
+}
+
+TITLE_KINDS = [("cover_letter", ["COVER LETTER", "PRESENTATION OF DOCUMENTS"])] + DOC_KEYWORDS
+
+
+def doc_kind(text):
+    """Classify a presented document by its first few non-empty lines (its title)."""
+    head = "\n".join([l for l in text.splitlines() if l.strip()][:3]).upper()
+    hits = [(head.find(w), i, kind) for i, (kind, words) in enumerate(TITLE_KINDS) for w in words if w in head]
+    return min(hits)[2] if hits else None
+
+
+def parse_number(s):
+    if s is None:
+        return None
+    m = re.search(r"-?[\d,]*\.?\d+", s.replace(" ", ""))
+    return float(m.group(0).replace(",", "")) if m else None
+
+
+def parse_date(s):
+    if not s:
+        return None
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return date(*map(int, m.groups()))
+    m = re.search(r"(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})", s)
+    if m:
+        months = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+        return date(int(m.group(3)), months.index(m.group(2).lower()) + 1, int(m.group(1)))
+    return None
+
+
+def parse_document(text, name=""):
+    """Plain text -> {kind, fields..., raw}. Labels are matched case-insensitively."""
+    kv = {}
+    for line in text.splitlines():
+        m = re.match(r"^\s*([A-Za-z][A-Za-z0-9 ./()'-]{1,40}?)\s*:\s*(.+)$", line)
+        if m:
+            kv.setdefault(m.group(1).strip().lower(), m.group(2).strip())
+    doc = {"kind": doc_kind(text), "name": name, "raw": text}
+    for field, labels in FIELD_LABELS.items():
+        for label in labels:
+            if label in kv:
+                doc[field] = kv[label]
+                break
+    for f in ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross_weight_kg", "insured_amount", "originals"):
+        if f in doc:
+            doc[f] = parse_number(doc[f])
+    for f in ("date", "on_board_date", "presentation_date"):
+        if f in doc:
+            doc[f] = parse_date(doc[f])
+    if "containers" in doc:
+        doc["containers"] = sorted(set(re.findall(r"[A-Z]{4}\d{7}", doc["containers"].upper())))
+    return doc

@@ -1,0 +1,22 @@
+SYNTHETIC SAMPLE - NOT A REAL DOCUMENT
+PACKING LIST
+
+Packing list No: KRR-PL-2026-031
+Date: 2026-10-21
+Issued by: KESTREL RIDGE RESOURCES (PTY) LTD
+L/C No: LC-SAMPLE-260914
+Description: High grade lead/silver ore in big bags
+
+Container      Bags   Gross kg
+ZZZU1000017     25    24,960
+ZZZU1000022     25    24,940
+ZZZU1000038     25    24,980
+ZZZU1000043     25    24,950
+ZZZU1000059     25    24,970
+
+Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059
+Total bags: 125
+Gross weight (kg): 124,800
+Net wet weight: 124.650 WMT
+
+Originals: 1

@@ -1,0 +1,191 @@
+"""Run with: python -m unittest -v"""
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from lc_checker import check, llm
+from lc_checker.parse import parse_mt700, parse_swift_amount, parse_swift_date, originals_required, classify
+
+SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "lead-silver-ore"
+
+
+def load():
+    files = sorted(SAMPLE.glob("*.txt"))
+    return files[0].read_text(), {p.name: p.read_text() for p in files[1:]}
+
+
+def run(lc_text, docs, **kw):
+    return check(lc_text, list(docs.items()), use_llm=False, **kw)
+
+
+def discrepancies(report):
+    return sorted((f["rule"], f["document"]) for f in report["findings"] if f["severity"] == "discrepancy")
+
+
+# The four planted errors and how to correct each one.
+FIXES = {
+    "07_cover_letter.txt": ("Presentation date: 2026-11-16", "Presentation date: 2026-11-10"),
+    "02_bill_of_lading.txt": ("Port of discharge: Tianjin Xingang, China", "Port of discharge: Shanghai, China"),
+    "01_commercial_invoice.txt": ("LEAD CONCENTRATE WITH SILVER CONTENT", "HIGH GRADE LEAD/SILVER ORE"),
+    "06_insurance_certificate.txt": ("Insured amount: USD 281,830.68", "Insured amount: USD 344,460.00"),
+}
+
+
+def corrected():
+    lc, docs = load()
+    for fname, (old, new) in FIXES.items():
+        assert old in docs[fname], (fname, old)
+        docs[fname] = docs[fname].replace(old, new)
+    return lc, docs
+
+
+def tweak(fname, old, new):
+    lc, docs = corrected()
+    assert old in docs[fname], (fname, old)
+    docs[fname] = docs[fname].replace(old, new)
+    return run(lc, docs)
+
+
+class ParseMT700(unittest.TestCase):
+    def test_fields(self):
+        lc = parse_mt700(load()[0])
+        self.assertEqual(lc["amount"], 300000.0)
+        self.assertEqual(lc["tolerance"], (0.10, 0.10))
+        self.assertEqual(lc["expiry_date"], date(2026, 11, 30))
+        self.assertEqual(lc["latest_shipment"], date(2026, 10, 31))
+        self.assertEqual(lc["presentation_days"], 21)
+        self.assertEqual((lc["quantity"], lc["quantity_unit"], lc["quantity_tol"]), (125, "WMT", 0.10))
+        self.assertEqual(lc["incoterm"], "CIF")
+        self.assertEqual(lc["goods_core"], "HIGH GRADE LEAD/SILVER ORE")
+        self.assertEqual({k: v["originals"] for k, v in lc["required_docs"].items()}, {
+            "commercial_invoice": 3, "bill_of_lading": 3, "certificate_of_quality": 1,
+            "certificate_of_weight": 1, "packing_list": 1, "insurance": 2})
+
+    def test_helpers(self):
+        self.assertEqual(parse_swift_amount("EUR1234,5"), ("EUR", 1234.5))
+        self.assertEqual(parse_swift_date("261031"), date(2026, 10, 31))
+        self.assertEqual(originals_required("FULL SET (3/3) ORIGINAL CLEAN ON BOARD"), 3)
+        self.assertEqual(originals_required("INSURANCE CERTIFICATE IN DUPLICATE"), 2)
+        self.assertEqual(classify("SIGNED COMMERCIAL INVOICE SHOWING B/L DATE"), "commercial_invoice")
+
+
+class Sample(unittest.TestCase):
+    def test_finds_exactly_the_planted_discrepancies(self):
+        self.assertEqual(discrepancies(run(*load())), [
+            ("insurance_amount", "Insurance certificate"),
+            ("invoice_description", "Commercial invoice"),
+            ("ports", "Bill of lading"),
+            ("presentation_period", "Cover letter"),
+        ])
+
+    def test_corrected_set_is_compliant(self):
+        r = run(*corrected())
+        self.assertEqual(discrepancies(r), [])
+        self.assertEqual(r["verdict"], "COMPLIANT")
+
+
+class Rules(unittest.TestCase):
+    def assertFlags(self, report, rule):
+        self.assertIn(rule, [r for r, _ in discrepancies(report)])
+
+    def test_expiry(self):
+        self.assertFlags(tweak("07_cover_letter.txt", "2026-11-10", "2026-12-02"), "expiry")
+
+    def test_late_shipment(self):
+        r = tweak("02_bill_of_lading.txt", "Shipped on board date: 2026-10-22", "Shipped on board date: 2026-11-02")
+        self.assertFlags(r, "latest_shipment")
+
+    def test_amount_over_tolerance(self):
+        r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.01")
+        self.assertFlags(r, "amount")
+
+    def test_amount_at_tolerance_edge_is_ok(self):
+        r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.00")
+        self.assertNotIn("amount", [x for x, _ in discrepancies(r)])
+
+    def test_quantity_out_of_tolerance(self):
+        r = tweak("01_commercial_invoice.txt", "Quantity (WMT): 124.650", "Quantity (WMT): 140.000")
+        self.assertFlags(r, "quantity")
+
+    def test_weights_conflict_between_documents(self):
+        r = tweak("05_packing_list.txt", "Net wet weight: 124.650 WMT", "Net wet weight: 124.560 WMT")
+        self.assertFlags(r, "consistency")
+
+    def test_container_numbers_conflict(self):
+        r = tweak("05_packing_list.txt", "Container nos: ZZZU1000017", "Container nos: ZZZU1000099")
+        self.assertFlags(r, "consistency")
+
+    def test_too_few_originals(self):
+        self.assertFlags(tweak("02_bill_of_lading.txt", "Originals: 3", "Originals: 2"), "originals")
+
+    def test_missing_document(self):
+        lc, docs = corrected()
+        del docs["05_packing_list.txt"]
+        self.assertFlags(run(lc, docs), "required_document")
+
+    def test_insurance_not_endorsed(self):
+        r = tweak("06_insurance_certificate.txt", "Endorsement: Endorsed in blank by the assured", "Endorsement: none")
+        self.assertFlags(r, "insurance_endorsement")
+
+    def test_insurance_dated_after_shipment(self):
+        r = tweak("06_insurance_certificate.txt", "Date of issue: 2026-10-20", "Date of issue: 2026-10-25")
+        self.assertFlags(r, "insurance_date")
+
+    def test_insurance_wrong_currency(self):
+        r = tweak("06_insurance_certificate.txt", "Insured currency: USD", "Insured currency: EUR")
+        self.assertFlags(r, "insurance_currency")
+
+    def test_invoice_to_wrong_party(self):
+        r = tweak("01_commercial_invoice.txt", "Buyer: ORIENT FICTIVE METALS CO., LTD.", "Buyer: GREYSTONE ALLOYS LTD")
+        self.assertFlags(r, "invoice_party")
+
+    def test_bl_freight_collect(self):
+        self.assertFlags(tweak("02_bill_of_lading.txt", "Freight: PREPAID", "Freight: COLLECT"), "bl_freight")
+
+    def test_claused_bl(self):
+        self.assertFlags(tweak("02_bill_of_lading.txt", "Clean on board.", "2 bags torn on loading."), "bl_clean")
+
+    def test_container_transhipment_is_review_not_discrepancy(self):
+        r = tweak("02_bill_of_lading.txt", "Port of transhipment: None", "Port of transhipment: Singapore")
+        self.assertEqual(discrepancies(r), [])
+        self.assertEqual([f["rule"] for f in r["findings"] if f["severity"] == "review"], ["transhipment"])
+
+    def test_missing_cover_letter_is_not_checked_not_passed(self):
+        lc, docs = corrected()
+        del docs["07_cover_letter.txt"]
+        r = run(lc, docs)
+        self.assertIn("presentation_period", [f["rule"] for f in r["findings"] if f["severity"] == "not_checked"])
+
+    def test_pdf_without_key_is_reported(self):
+        lc, docs = corrected()
+        r = check(lc, list(docs.items()) + [("scan.pdf", b"%PDF-1.4")], use_llm=False)
+        self.assertTrue(any("scan.pdf" in n for n in r["notes"]))
+
+
+class LLMPath(unittest.TestCase):
+    """The Claude path with a stubbed API (no network, no key needed)."""
+
+    def test_description_review_is_added(self):
+        conflict = {"conflicts": [{"document": "Certificate of quality", "reason": "Says zinc ore", "fix": "Reissue"}]}
+        lc, docs = corrected()
+        with mock.patch.object(llm, "_ask", return_value=conflict):
+            r = check(lc, list(docs.items()), use_llm=True)
+        review = [f for f in r["findings"] if f["severity"] == "review"]
+        self.assertEqual(review[0]["document"], "Certificate of quality")
+        self.assertEqual(r["verdict"], "REVIEW")
+
+    def test_pdf_extraction_feeds_rules(self):
+        lc, docs = corrected()
+        bl_fields = {k: None for k in llm.FIELD_LABELS}
+        bl_fields.update(kind="bill_of_lading", on_board_date="2026-11-05", port_of_loading="Durban",
+                         port_of_discharge="Shanghai", originals="3", freight="PREPAID",
+                         consignee="TO ORDER OF ZETA FICTIONAL BANK")
+        del docs["02_bill_of_lading.txt"]
+        with mock.patch.object(llm, "_ask", side_effect=[bl_fields, {"conflicts": []}]):
+            r = check(lc, list(docs.items()) + [("bl.pdf", b"%PDF-1.4 fake")], use_llm=True)
+        self.assertIn("latest_shipment", [x for x, _ in discrepancies(r)])
+
+
+if __name__ == "__main__":
+    unittest.main()

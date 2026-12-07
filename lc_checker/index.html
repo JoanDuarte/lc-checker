@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lc-checker</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --ink: #14181f; --muted: #5d6673; --line: #e2e5ea;
+  --red: #b42318; --red-bg: #fef3f2; --amber: #b54708; --amber-bg: #fffaeb;
+  --green: #067647; --green-bg: #ecfdf3; --grey-bg: #f2f4f7; --accent: #1d4ed8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f1216; --panel: #171b21; --ink: #e8eaed; --muted: #9aa3ae; --line: #2a3038;
+    --red: #f97066; --red-bg: #2a1614; --amber: #fdb022; --amber-bg: #2a2110;
+    --green: #47cd89; --green-bg: #0f2419; --grey-bg: #1f242b; --accent: #7aa2ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+header { padding: 20px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+main { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 20px; padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
+@media (max-width: 820px) { main { grid-template-columns: 1fr; padding: 16px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+label.drop { display: block; border: 1.5px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); cursor: pointer; margin-bottom: 10px; }
+label.drop:hover { border-color: var(--accent); color: var(--ink); }
+input[type=file] { display: none; }
+ul.files { list-style: none; padding: 0; margin: 0 0 14px; font-size: 13px; }
+ul.files li { padding: 5px 8px; border-radius: 6px; background: var(--grey-bg); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; }
+ul.files li span:last-child { color: var(--muted); }
+button { font: inherit; border-radius: 8px; padding: 9px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+.verdict { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; }
+.verdict.DISCREPANT { background: var(--red-bg); color: var(--red); }
+.verdict.REVIEW { background: var(--amber-bg); color: var(--amber); }
+.verdict.COMPLIANT { background: var(--green-bg); color: var(--green); }
+.verdict small { font-weight: 500; color: var(--muted); }
+.lcline { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
+.card { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel); }
+.card.discrepancy { border-left-color: var(--red); }
+.card.review { border-left-color: var(--amber); }
+.card.not_checked { border-left-color: var(--muted); }
+.card.ok { border-left-color: var(--green); padding: 8px 14px; }
+.card .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.chip { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; }
+.discrepancy .chip { background: var(--red-bg); color: var(--red); }
+.review .chip { background: var(--amber-bg); color: var(--amber); }
+.not_checked .chip { background: var(--grey-bg); color: var(--muted); }
+.ok .chip { background: var(--green-bg); color: var(--green); }
+.doc { font-weight: 600; }
+.ref { color: var(--muted); font-size: 12.5px; margin-left: auto; font-family: ui-monospace, Menlo, monospace; }
+.found { margin: 6px 0 0; }
+.fix { margin: 6px 0 0; font-size: 14px; }
+.fix b { color: var(--accent); }
+.notes { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+.empty { color: var(--muted); text-align: center; padding: 60px 20px; }
+.toggle { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.error { color: var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <h1>lc-checker</h1>
+  <p>Check shipping documents against a letter of credit (MT700) before the bank does. UCP 600 / ISBP 821.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>1. Letter of credit</h2>
+    <label class="drop">Drop or choose the MT700 (.txt)<input id="lcfile" type="file" accept=".txt"></label>
+    <ul class="files" id="lclist"></ul>
+    <h2>2. Documents</h2>
+    <label class="drop">Invoice, B/L, certificates, packing list, insurance, cover letter (.txt, .pdf)<input id="docfiles" type="file" multiple accept=".txt,.pdf"></label>
+    <ul class="files" id="doclist"></ul>
+    <div class="row">
+      <button class="primary" id="run" disabled>Check documents</button>
+      <button id="sample">Load sample case</button>
+      <button id="clear">Clear</button>
+    </div>
+    <p class="hint">Sample: synthetic lead/silver ore shipment, Durban to Shanghai, 5 x 20ft containers. PDFs need ANTHROPIC_API_KEY on the server.</p>
+  </section>
+  <section class="panel" id="report"><div class="empty">Load the sample case or upload an MT700 and its documents, then press <b>Check documents</b>.</div></section>
+</main>
+<script>
+const state = { lc: null, docs: [] };
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function renderLists() {
+  const fill = (ul, items) => { ul.replaceChildren(...items.map(f => { const li = el("li"); li.append(el("span", null, f.name), el("span", null, f.base64 ? "PDF" : "text")); return li; })); };
+  fill($("lclist"), state.lc ? [state.lc] : []);
+  fill($("doclist"), state.docs);
+  $("run").disabled = !(state.lc && state.docs.length);
+}
+
+function readFile(file) {
+  return new Promise((ok) => {
+    const r = new FileReader();
+    if (file.name.toLowerCase().endsWith(".pdf")) {
+      r.onload = () => ok({ name: file.name, base64: r.result.split(",")[1] });
+      r.readAsDataURL(file);
+    } else {
+      r.onload = () => ok({ name: file.name, content: r.result });
+      r.readAsText(file);
+    }
+  });
+}
+
+$("lcfile").onchange = async (e) => { if (e.target.files[0]) state.lc = await readFile(e.target.files[0]); renderLists(); };
+$("docfiles").onchange = async (e) => { for (const f of e.target.files) state.docs.push(await readFile(f)); renderLists(); };
+$("clear").onclick = () => { state.lc = null; state.docs = []; renderLists(); $("report").replaceChildren(el("div", "empty", "Cleared.")); };
+$("sample").onclick = async () => { const s = await (await fetch("/api/sample")).json(); state.lc = s.lc; state.docs = s.docs; renderLists(); };
+
+$("run").onclick = async () => {
+  $("run").disabled = true; $("run").textContent = "Checking...";
+  try {
+    const res = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lc: state.lc.content, docs: state.docs }) });
+    const data = await res.json();
+    data.error ? $("report").replaceChildren(el("p", "error", data.error)) : renderReport(data);
+  } finally { $("run").disabled = false; $("run").textContent = "Check documents"; }
+};
+
+const LABEL = { discrepancy: "Discrepancy", review: "Review", not_checked: "Not checked", ok: "OK" };
+function renderReport(r) {
+  const out = [];
+  const c = r.counts;
+  const v = el("div", "verdict " + r.verdict);
+  v.append(el("span", null, { DISCREPANT: "Discrepant: the bank will refuse this presentation", REVIEW: "Needs review before presenting", COMPLIANT: "Complying presentation" }[r.verdict]),
+           el("small", null, `${c.discrepancy} discrepancies · ${c.review} to review · ${c.ok} checks passed · ${r.mode}`));
+  out.push(v);
+  out.push(el("div", "lcline", `LC ${r.lc.lc_number} · ${r.lc.currency} ${Number(r.lc.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })} · expires ${r.lc.expiry_date} · ${r.lc.port_of_loading} → ${r.lc.port_of_discharge}`));
+  const toggle = el("label", "toggle"); const cb = el("input"); cb.type = "checkbox";
+  toggle.append(cb, document.createTextNode("Show passed checks")); out.push(toggle);
+  const list = el("div"); out.push(list);
+  const draw = () => {
+    list.replaceChildren(...r.findings.filter(f => cb.checked || f.severity !== "ok").map(f => {
+      const card = el("div", "card " + f.severity);
+      const top = el("div", "top"); top.append(el("span", "chip", LABEL[f.severity]), el("span", "doc", f.document), el("span", "ref", f.reference));
+      card.append(top, el("p", "found", f.found));
+      if (f.fix) { const p = el("p", "fix"); p.append(el("b", null, "Fix: "), document.createTextNode(f.fix)); card.append(p); }
+      return card;
+    }));
+  };
+  cb.onchange = draw; draw();
+  r.notes.forEach(n => out.push(el("div", "notes", n)));
+  $("report").replaceChildren(...out);
+}
+</script>
+</body>
+</html>

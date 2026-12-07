@@ -1,0 +1,19 @@
+SYNTHETIC SAMPLE - NOT A REAL DOCUMENT
+CERTIFICATE OF QUALITY
+
+Certificate No: NIS-Q-26-4471
+Date of issue: 2026-10-21
+Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg
+L/C No: LC-SAMPLE-260914
+Commodity: High grade lead/silver ore, origin Malawi
+Place of sampling: neutral bonded warehouse, Johannesburg; loading supervised into 5 x 20ft containers
+Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059
+
+Results (dry basis):
+  Pb   64.80 %
+  Ag   912 g/DMT
+  S     7.10 %
+  SiO2 14.30 %
+  As    0.21 %
+
+Originals: 1
