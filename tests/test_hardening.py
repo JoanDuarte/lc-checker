@@ -1,5 +1,7 @@
 """Hostile and malformed input: every fix from the attack pass on the public demo has a test here."""
 import asyncio
+import contextlib
+import io
 import json
 import re
 import subprocess
@@ -116,7 +118,9 @@ class WorkerEntry(unittest.TestCase):
         req.text = text
         worker = self.entry.Default()
         worker.env = env or types.SimpleNamespace()
-        return asyncio.run(worker.fetch(req))
+        self.logs = getattr(self, "logs", io.StringIO())
+        with contextlib.redirect_stdout(self.logs):  # one JSON line per request (obs.py)
+            return asyncio.run(worker.fetch(req))
 
     def test_rate_limit_per_ip(self):
         class Limiter:  # the Workers Rate Limiting binding: {key} -> {success}
@@ -153,6 +157,26 @@ class WorkerEntry(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", r.headers["Content-Security-Policy"])
         self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS})).body["verdict"], "DISCREPANT")
+
+    def test_mcp_route_and_metrics(self):
+        points = []
+        env = types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=points.append))
+        r = self.post('{"jsonrpc":"2.0","id":1,"method":"tools/list"}', path="/mcp", env=env)
+        self.assertEqual(r.status, 503)  # no IdP configured: closed, not open
+        r = self.post(json.dumps({"lc": LC, "docs": DOCS}), env=env)
+        logs = self.logs
+        self.assertTrue(r.headers["X-Request-Id"])
+        self.assertEqual([p["blobs"][:3] for p in points], [["/mcp", "not_configured", "503"], ["/api/check", "ok", "200"]])
+        self.assertEqual(points[1]["blobs"][4], "DISCREPANT")
+        line = json.loads(logs.getvalue().splitlines()[-1])
+        self.assertEqual((line["route"], line["findings"], line["request_id"]), ("/api/check", 4, r.headers["X-Request-Id"]))
+        self.assertNotIn(LC[:30], logs.getvalue() + json.dumps(points))  # no document text in logs or metrics
+
+        def broken(_):
+            raise RuntimeError("analytics engine down")
+        with contextlib.redirect_stderr(io.StringIO()):
+            r = self.post(json.dumps({"lc": LC, "docs": DOCS}), env=types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=broken)))
+        self.assertEqual(r.status, 200)  # metrics never fail a request
 
 
 class McpGarbage(unittest.TestCase):

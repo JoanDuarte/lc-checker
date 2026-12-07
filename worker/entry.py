@@ -72,7 +72,7 @@ def record(env, rec):
         try:
             metrics.writeDataPoint(js_obj({"indexes": [rec["route"]],
                                            "blobs": [rec["route"], rec["outcome"], str(rec["status"]), rec.get("tool") or "",
-                                                     rec.get("verdict") or "", rec.get("role") or ""],
+                                                     rec.get("verdict") or "", rec.get("role") or "", rec.get("reason") or ""],
                                            "doubles": [rec["latency_ms"], rec["status"]]}))
         except Exception:  # metrics must never fail a request
             traceback.print_exc()
