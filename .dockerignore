@@ -1,0 +1,5 @@
+*
+!lc_checker/
+!examples/
+**/__pycache__
+**/*.pyc

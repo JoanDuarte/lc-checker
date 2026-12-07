@@ -60,3 +60,23 @@ jobs:
           node-version: 22
       - name: Build and validate the Worker without deploying
         run: npx -y wrangler@4 deploy --dry-run --outdir /tmp/bundle
+
+  docker:
+    name: Docker image (build, healthcheck, API)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t lc-checker .
+      - run: docker run -d --name lc -p 8700:8700 lc-checker
+      - name: Wait for the healthcheck
+        run: |
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' lc)" = healthy ] && exit 0; sleep 2
+          done
+          docker logs lc; exit 1
+      - name: The sample case is discrepant; /mcp refuses without an IdP
+        run: |
+          curl -fsS localhost:8700/api/sample | python3 -c "import json,sys; s=json.load(sys.stdin); print(json.dumps({'lc': s['lc']['content'], 'docs': s['docs']}))" > req.json
+          curl -fsS -X POST localhost:8700/api/check --data @req.json | python3 -c "import json,sys; assert json.load(sys.stdin)['verdict'] == 'DISCREPANT'"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8700/mcp -d '{}')" = 503
+          test "$(docker exec lc id -u)" = 10001
