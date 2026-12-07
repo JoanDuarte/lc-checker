@@ -68,7 +68,7 @@ flowchart LR
 
 Most of these problems are cheaper to stop at the draft. `lc-checker review` reads the draft MT700 (and the sales contract, if you have it) and returns `DO NOT ACCEPT AS DRAFTED`, `NEGOTIATE` or `ACCEPTABLE`. Each risk comes with the SWIFT-style amendment to request.
 
-![Draft review on the live demo: the verdict "Do not accept as drafted" appears, the 46A clause requiring a quality certificate countersigned by the applicant is underlined in red, then the amendment text to ask for is underlined in amber](docs/gif-draft-amendment.gif)
+![Draft review in the web app: the verdict "Do not accept as drafted" appears, the 46A clause requiring a quality certificate countersigned by the applicant is underlined in red, then the amendment text to ask for is underlined in amber](docs/gif-draft-amendment.gif)
 
 The draft of the same deal returns 6 risks to amend, 5 to negotiate and 3 notes. Among them:
 
@@ -85,11 +85,11 @@ After shipment, lc-checker reads the MT700, any MT707s and the documents, and re
 
 **Amendments first.** MT707s apply in order (UCP 600 Art. 10). An accepted one changes the credit, a pending one is shown with what accepting it would change, and a "deemed accepted unless rejected" clause is disregarded.
 
-![MT707 log on the live demo: amendment 1 accepted changes 44F from Shanghai to Tianjin Xingang, amendment 2 pending shows what accepting it would change, amendment 3 rejected with its deemed-acceptance clause disregarded](docs/gif-mt707-order.gif)
+![MT707 log in the web app: amendment 1 accepted changes 44F from Shanghai to Tianjin Xingang, amendment 2 pending shows what accepting it would change, amendment 3 rejected with its deemed-acceptance clause disregarded](docs/gif-mt707-order.gif)
 
 **Every value has a source line.** Open a document to see each value the checks used and the line it was read from. The line behind a finding is marked in red.
 
-![The bill of lading opens on the live demo: the port_of_discharge field is flagged with UCP 600 Art. 20(a)(iii); 44F, and line 13, "Port of discharge: Tianjin Xingang, China", is marked in red](docs/gif-document-trace.gif)
+![The bill of lading opens in the web app: the port_of_discharge field is flagged with UCP 600 Art. 20(a)(iii); 44F, and line 13, "Port of discharge: Tianjin Xingang, China", is marked in red](docs/gif-document-trace.gif)
 
 With PDFs and scans, the optional AI extraction quotes the page, and anything it can't verify against the text is marked amber ([docs/ai-extraction.md](docs/ai-extraction.md)).
 
@@ -97,7 +97,7 @@ With PDFs and scans, the optional AI extraction quotes the page, and anything it
 
 Each verdict comes with the cost of both options: bank fees, couriers, and the cost of funds for the days the money is late.
 
-![Cost table on the live demo: present as-is totals USD 737.15, underlined in red; fix first totals USD 1,210.72, underlined in amber, with one waiver still needed](docs/gif-cost-table.gif)
+![Cost table in the web app: present as-is totals USD 737.15, underlined in red; fix first totals USD 1,210.72, underlined in amber, with one waiver still needed](docs/gif-cost-table.gif)
 
 | Sample case | Present as-is | Fix first |
 |---|---|---|
@@ -162,7 +162,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 119 tests, no network, no keys
+python -m unittest                                             # 120 tests, no network, no keys
 ```
 
 ![CLI demo](docs/cli-demo.gif)

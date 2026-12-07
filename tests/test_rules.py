@@ -79,6 +79,13 @@ class Sample(unittest.TestCase):
             ("presentation_period", "Cover letter"),
         ])
 
+    def test_every_rule_is_counted(self):
+        # the UI says it runs len(RULES) checks; the verdict line must add up to the same number
+        from lc_checker.rules import RULES
+        c = run(*load())["counts"]
+        self.assertEqual(sum(c.values()), len(RULES))
+        self.assertEqual((c["discrepancy"], c["ok"]), (4, len(RULES) - 4))
+
     def test_corrected_set_is_compliant(self):
         r = run(*corrected())
         self.assertEqual(discrepancies(r), [])

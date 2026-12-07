@@ -435,9 +435,11 @@ def insurance(lc, docs):
 
 def impossible_dates(lc, docs):
     """A date that no calendar has (31 Feb, month 13, year 0) is not a date the bank can accept."""
-    return [Finding("impossible_date", DISCREPANCY, name(d.get("kind")), "UCP 600 Art. 14(d); ISBP 821 section A (dates)",
-                    f"{field.replace('_', ' ').capitalize()} \"{raw}\" is not a real date.", "Re-issue the document with a valid date.")
-            for d in docs for field, raw in (d.get("bad_dates") or {}).items()]
+    out = [Finding("impossible_date", DISCREPANCY, name(d.get("kind")), "UCP 600 Art. 14(d); ISBP 821 section A (dates)",
+                   f"{field.replace('_', ' ').capitalize()} \"{raw}\" is not a real date.", "Re-issue the document with a valid date.")
+           for d in docs for field, raw in (d.get("bad_dates") or {}).items()]
+    # like every other rule, a pass is reported, so "N checks passed" counts this one too
+    return out or [Finding("impossible_date", OK, "All", "UCP 600 Art. 14(d)", "Every date on the documents is a real calendar date.")]
 
 
 RULES = [impossible_dates, required_documents, originals, expiry, presentation_period, latest_shipment, ports, transhipment,

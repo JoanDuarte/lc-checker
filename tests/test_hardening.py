@@ -217,8 +217,9 @@ class RuleCount(unittest.TestCase):
         n = len(RULES)
         self.assertIn(f"{n} UCP 600", next(t for t in TOOLS if t["name"] == "check_presentation")["description"])
         readme = (ROOT / "README.md").read_text()
-        self.assertIn(f"## The {n} presentation checks", readme)
-        section = readme.split(f"## The {n} presentation checks")[1].split("\n## ")[0]
+        heading = f"## 11. Reference: the {n} presentation checks"
+        self.assertIn(heading, readme)
+        section = readme.split(heading)[1].split("\n## ")[0]
         self.assertEqual(len(re.findall(r"(?m)^\| \d+ \|", section)), n)  # one table row per rule
         self.assertNotRegex(readme, rf"\b(?!{n}\b)\d+ (UCP 600|presentation rules)")
         js = "".join(p.read_text() for p in (ROOT / "lc_checker" / "static" / "assets").glob("*.js"))

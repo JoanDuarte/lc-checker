@@ -15,7 +15,7 @@ Requirements: Node.js 18+ (for `npx wrangler`), `python3` on PATH for the build 
 npx wrangler dev                 # http://localhost:8787 → "Load sample case" → "Check documents"
 ```
 
-Tested with wrangler 4.171.1. It gives the same verdict as the CLI: DISCREPANT, with 4 discrepancies and 10 checks passed.
+Tested with wrangler 4.171.1. It gives the same verdict as the CLI: DISCREPANT, with 4 discrepancies.
 
 ## Deploy
 
