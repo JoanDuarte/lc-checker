@@ -213,12 +213,13 @@ def parse_document(text, name=""):
     for line in text.splitlines():
         m = re.match(r"^\s*([A-Za-z][A-Za-z0-9 ./()'-]{1,40}?)\s*:\s*(.+)$", line)
         if m:
-            kv.setdefault(m.group(1).strip().lower(), m.group(2).strip())
-    doc = {"kind": doc_kind(text), "name": name, "raw": text}
+            kv.setdefault(m.group(1).strip().lower(), (m.group(2).strip(), line.strip()))
+    doc = {"kind": doc_kind(text), "name": name, "raw": text, "provenance": {}}
     for field, labels in FIELD_LABELS.items():
         for label in labels:
             if label in kv:
-                doc[field] = kv[label]
+                doc[field], quote = kv[label]
+                doc["provenance"][field] = {"value": doc[field], "quote": quote, "page": None, "status": "parsed"}
                 break
     return normalize_fields(doc)
 

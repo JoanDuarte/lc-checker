@@ -47,15 +47,16 @@ def remedy(f, deadline_days, costs):
     who = ", ".join(sorted({w for w, _ in known}))
     days = max(d for _, d in known)
     cost = costs["courier"] if days else 0.0
+    took = f"about {days} day{'' if days == 1 else 's'}"
     late = deadline_days is not None and deadline_days < 0
     fits = True if deadline_days is None or late else days <= deadline_days
     if late:
-        note = (f"Re-issue by the {who} (about {days} days). The presentation is already past its last day, so a waiver is "
+        note = (f"Re-issue by the {who} ({took}). The presentation is already past its last day, so a waiver is "
                 "needed anyway; correcting this still leaves the buyer one reason fewer to refuse.")
     elif fits:
-        note = f"Re-issue by the {who} (about {days} days)."
+        note = f"Re-issue by the {who} ({took})."
     else:
-        note = (f"A corrected document takes about {days} days; only {max(deadline_days, 0)} remain before the last day for "
+        note = (f"A corrected document takes {took}; only {max(deadline_days, 0)} remain before the last day for "
                 "presentation. Present and ask for a waiver instead, or ask for an amendment of 48/31D first.")
     return {"action": "re-issue" if fits else "waiver", "who": who if fits else "applicant (via issuing bank)",
             "days": days if fits else costs["waiver_days"], "cost": cost if fits else 0.0, "fits": fits, "note": note}

@@ -68,7 +68,7 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
     report = {
         "lc": {k: str(lc[k]) for k in ("lc_number", "beneficiary", "applicant", "currency", "amount",
                                        "expiry_date", "latest_shipment", "port_of_loading", "port_of_discharge")},
-        "documents": [{"name": d["name"], "kind": d["kind"], **({"provenance": d["provenance"]} if d.get("provenance") else {})}
+        "documents": [{"name": d["name"], "kind": d["kind"], "text": d.get("raw") or "", "provenance": d.get("provenance") or {}}
                       for d in docs],
         "findings": finding_dicts,
         "cost": cost,

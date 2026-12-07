@@ -22,4 +22,4 @@ lc-checker-web = "lc_checker.web:main"
 packages = ["lc_checker"]
 
 [tool.setuptools.package-data]
-lc_checker = ["index.html"]
+lc_checker = ["static/*", "static/assets/*"]
