@@ -198,9 +198,10 @@ class LiveHttp(unittest.TestCase):
         idp = dev_idp.serve(KEY, 0)
         issuer = f"http://127.0.0.1:{idp.server_address[1]}"
         web = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        web.daemon_threads = False  # so server_close() joins them on every Python version
         for s in (idp, web):
             threading.Thread(target=s.serve_forever, daemon=True).start()
-        self.addCleanup(lambda: [(s.shutdown(), s.server_close()) for s in (idp, web)])
+        self.addCleanup(lambda: (idp.shutdown(), idp.server_close()))
         url = f"http://127.0.0.1:{web.server_address[1]}"
         env = {"MCP_ISSUER": issuer, "MCP_AUDIENCE": AUD}
         auth._jwks.clear()
@@ -228,6 +229,8 @@ class LiveHttp(unittest.TestCase):
             self.assertEqual(json.loads(out["result"]["content"][0]["text"])["counts"]["discrepancy"], 4)
             with urllib.request.urlopen(url + "/healthz") as r:
                 self.assertEqual(r.status, 200)
+            web.shutdown()
+            web.server_close()  # joins the handler threads: each logs after sending its response
         lines = [json.loads(x) for x in logs.getvalue().splitlines() if x.startswith("{")]
         self.assertEqual([(x["route"], x["status"]) for x in lines],
                          [("/mcp", 401), ("/.well-known/oauth-protected-resource/mcp", 200), ("/.well-known/oauth-authorization-server", 200), ("/mcp", 200), ("/mcp", 200), ("/healthz", 200)])
