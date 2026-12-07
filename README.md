@@ -7,6 +7,7 @@ under UCP 600 / ISBP 821, and it reviews the draft credit before you accept it.
 [![Live demo](https://img.shields.io/badge/demo-live-2ea44f)](https://lc-checker.joanduarte.workers.dev)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-informational)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JoanDuarte/lc-checker)
 
@@ -121,6 +122,8 @@ claude mcp add lc-checker -- python3 -m lc_checker.mcp
 | no role | none | `403`: signed in, but not assigned |
 
 In Claude, go to Settings → Connectors → Add custom connector, enter `https://<host>/mcp`, and put the client ID and secret from Entra under Advanced settings. To try it without an IdP, `scripts/dev_idp.py` runs a throwaway OIDC provider that prints reader and admin tokens; see [docs/mcp-auth.md](docs/mcp-auth.md#testing-without-an-idp).
+
+**Status of the live demo:** company sign-in (OAuth with Entra ID) is in the code and tested locally, but the public demo still runs the previous version and does not serve `/mcp` yet. Until the app is registered in Entra, use the stdio server or deploy your own Worker or Docker image; the demo will switch to Entra sign-in after that.
 
 ## Run it anywhere: Docker and Cloudflare
 
