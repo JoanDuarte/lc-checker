@@ -1,4 +1,8 @@
-"""CLI: python -m lc_checker LC.txt DOC... | python -m lc_checker examples/lead-silver-ore"""
+"""CLI.
+
+lc-checker examples/lead-silver-ore                  check a presentation against the credit
+lc-checker review DRAFT_MT700 [--contract FILE]       review a draft credit before accepting it
+"""
 import argparse
 import json
 import os
@@ -43,7 +47,53 @@ def render(report, color=True, show_ok=False):
     return "\n".join(out)
 
 
+SEV = {"amend": ("AMEND", "31"), "negotiate": ("NEGOTIATE", "33"), "note": ("NOTE", "90")}
+VERDICT_COLOR = {"DO NOT ACCEPT AS DRAFTED": "31", "NEGOTIATE": "33", "ACCEPTABLE": "32"}
+
+
+def render_review(report, color=True):
+    lc = report["lc"]
+    out = [paint(f"Draft review: LC {lc['lc_number']}", "1", color) + f"  {lc['currency']} {float(lc['amount']):,.2f}  "
+           f"expires {lc['expiry_date']}  latest shipment {lc['latest_shipment']}",
+           f"Beneficiary: {lc['beneficiary']}   Applicant: {lc['applicant']}"
+           + ("   (checked against the sales contract)" if report["contract"] else ""), ""]
+    for n, r in enumerate(report["risks"], 1):
+        label, code = SEV[r["severity"]]
+        out.append(paint(f"{n}. [{label}] {r['title']}", code + ";1", color) + paint(f"  {r['field']} · {r['id']}", "90", color))
+        out.append(f"   Draft: {r['found']}")
+        out.append(f"   Why: {r['why']}")
+        if r["amendment"]:
+            out.append(paint(f"   Ask for: {r['amendment']}", "36", color))
+        out.append("")
+    c = report["counts"]
+    out.append(paint(f"Verdict: {report['verdict']}", VERDICT_COLOR[report["verdict"]] + ";1", color)
+               + f"  {c['amend']} to amend, {c['negotiate']} to negotiate, {c['note']} notes")
+    return "\n".join(out)
+
+
+def main_review(argv):
+    from .review import review
+    ap = argparse.ArgumentParser(prog="lc-checker review", description="Review a draft MT700 from the seller's side before accepting it.")
+    ap.add_argument("draft", help="draft MT700 text file, or a folder holding one (name contains 'mt700') and optionally contract.txt")
+    ap.add_argument("--contract", help="sales contract key terms ('Label: value' lines)")
+    ap.add_argument("--json", action="store_true", help="print the review as JSON")
+    a = ap.parse_args(argv)
+    draft, contract = Path(a.draft), Path(a.contract) if a.contract else None
+    if draft.is_dir():
+        contract = contract or (draft / "contract.txt" if (draft / "contract.txt").exists() else None)
+        draft = next((p for p in sorted(draft.iterdir()) if "mt700" in p.name.lower()), None) or ap.error(f"no MT700 in {a.draft}")
+    report = review(draft.read_text(), contract.read_text() if contract else None)
+    if a.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(render_review(report, color=sys.stdout.isatty() and not os.environ.get("NO_COLOR")))
+    return 1 if report["verdict"] != "ACCEPTABLE" else 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "review":
+        return main_review(argv[1:])
     ap = argparse.ArgumentParser(prog="lc-checker", description="Check shipping documents against an MT700 letter of credit (UCP 600 / ISBP 821).")
     ap.add_argument("paths", nargs="+", help="a folder containing mt700.txt + documents, or MT700 file followed by document files")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
