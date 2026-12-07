@@ -149,6 +149,8 @@ class Transport(unittest.TestCase):
         alice, bob = tok(sub="alice"), tok(sub="bob")
         self.assertEqual([go(alice) for _ in range(3)] + [go(bob)], [200, 200, 429, 200])
         self.assertEqual([go("junk") for _ in range(3)], [401, 401, 429])
+        no_token = asyncio.run(remote.handle("POST", "/mcp", {}, "{}", CFG, fetch_json, BASE, None, limit))
+        self.assertEqual(no_token.status, 401)  # the discovery handshake is never rate limited
         self.assertEqual(len(seen), 3)  # alice, bob, and the per-IP bucket for refused tokens
 
     def test_authorization_server_metadata(self):

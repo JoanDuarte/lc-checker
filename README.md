@@ -175,7 +175,7 @@ The public demo was attacked deliberately after it went live. Each finding has a
 | an unterminated JSON string of 40 KB | 2.5 s of quadratic scanning | linear depth scan |
 | numbers that overflow to `Infinity` | the page's `JSON.parse` failed | dropped; field 32B must be finite |
 | impossible dates (31 Feb, year 0) | crashed the check | reported as a discrepancy |
-| no request limit | one client could flood the API | 30 a minute per IP on `/api/*`; per signed-in user on `/mcp` |
+| no request limit | one client could flood the API | 30 a minute per IP on `/api/*` and per signed-in user on `/mcp` (Cloudflare's binding: exact locally, approximate in production) |
 
 Also:
 

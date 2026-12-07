@@ -1,4 +1,5 @@
 # Remote MCP (POST /mcp) identity provider. The Deploy to Cloudflare button asks for these as secrets.
-# Microsoft Entra ID: https://login.microsoftonline.com/<tenant-id>/v2.0 and the API's App ID URI. See docs/mcp-auth.md.
+# Microsoft Entra ID: the v2.0 issuer, and the API app's Application (client) ID: v2 tokens carry the client ID as
+# their audience, not the App ID URI. See docs/mcp-auth.md.
 MCP_ISSUER=https://login.microsoftonline.com/your-tenant-id/v2.0
-MCP_AUDIENCE=api://lc-checker
+MCP_AUDIENCE=00000000-0000-0000-0000-000000000000

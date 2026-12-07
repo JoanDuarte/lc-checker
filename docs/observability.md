@@ -52,7 +52,7 @@ FROM lc_checker_requests WHERE blob1 = '/mcp' AND blob2 = 'unauthorized' AND tim
 GROUP BY reason ORDER BY refused DESC
 ```
 
-In Workers Logs (dashboard → Observability), JSON log lines are indexed by field. Filter on `route` or `outcome`,
+In Workers Logs (dashboard → Observability), JSON log lines should be indexed by field; this hasn't been checked yet for lines printed from a Python Worker. Filter on `route` or `outcome`,
 then open one `request_id` to see the whole invocation.
 
 ## Alerts that would make sense

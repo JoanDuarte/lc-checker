@@ -29,5 +29,5 @@ dataset = "lc_checker_requests"
 
 # Remote MCP auth (POST /mcp): MCP_ISSUER and MCP_AUDIENCE are set as secrets, never here:
 #   npx wrangler secret put MCP_ISSUER     # e.g. https://login.microsoftonline.com/<tenant-id>/v2.0
-#   npx wrangler secret put MCP_AUDIENCE   # e.g. api://lc-checker
+#   npx wrangler secret put MCP_AUDIENCE   # Entra v2: the API app's client ID (a GUID), not its App ID URI
 # Without them /mcp answers 503 (fails closed). See docs/mcp-auth.md.

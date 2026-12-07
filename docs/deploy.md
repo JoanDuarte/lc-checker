@@ -47,7 +47,7 @@ npx wrangler delete                                       # take the demo down
 
 ## Other ways to deploy
 
-- **Deploy to Cloudflare button** (README). It forks the repo into the visitor's account and deploys it with Workers Builds. It asks for `MCP_ISSUER` and `MCP_AUDIENCE` as secrets, because they are listed in `.dev.vars.example`. Analytics Engine and the rate limit binding need no setup.
+- **Deploy to Cloudflare button** (README). It forks the repo into the visitor's account and deploys it with Workers Builds. It asks for `MCP_ISSUER` and `MCP_AUDIENCE` as secrets, because they are listed in `.dev.vars.example`. Analytics Engine and the rate limit binding should need no setup, since the dataset is created on first write. This hasn't been tried on a fresh account.
   The build step runs `python3 scripts/build_worker.py`. Cloudflare's build image lists Python 3.14 as a default runtime; that has not been tried with this repo's button yet.
 - **GitHub Actions, manual.** Actions → Deploy → Run workflow (`.github/workflows/deploy.yml`). It runs the tests, `wrangler deploy` and a smoke test against the live URL.
   - It needs the repository secrets `CLOUDFLARE_API_TOKEN` (the "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`.

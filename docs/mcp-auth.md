@@ -107,10 +107,14 @@ connection:
   sign-in in Claude has not been run.
 - **The `resource` parameter.** The spec requires MCP clients to send RFC 8707 `resource=<server>/mcp` on both the
   authorize and token requests.
-  - Entra v2 is scope-based, and whether it ignores or rejects that parameter couldn't be checked without a tenant.
-  - If it rejects it, the fix is a small `/authorize` + `/token` pass-through on this host that removes the
-    parameter. That would put codes, though not passwords, through this server.
-  - The alternative is Cloudflare Access with Entra as its IdP in front of `/mcp`.
+  - Community reports (not Microsoft docs) say Entra v2 accepts `resource` only when it matches the resource part of
+    the requested scope, and otherwise fails with AADSTS9010010. A client that adds a trailing slash fails the same
+    way.
+  - If that holds, the fix is in step 1, not in a proxy. Set the API's Application ID URI to the server's `/mcp` URL,
+    for example `https://lc.example.com/mcp`, and set `MCP_SCOPES=https://lc.example.com/mcp/mcp.access`.
+  - Entra only allows an `https://` App ID URI on a domain verified in the tenant, so this needs a custom domain,
+    not `workers.dev`.
+  - The audience check is unaffected, because v2 tokens still carry the client ID.
 
 ## Testing without an IdP
 

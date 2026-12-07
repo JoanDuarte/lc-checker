@@ -99,7 +99,8 @@ async def handle(method, path, headers, body, cfg, fetch_json, base, extra_statu
     try:
         role, user = await auth.authenticate(headers, cfg, fetch_json)
     except auth.AuthError as e:
-        if limit and not await limit(None):
+        # no token at all is the discovery handshake: never rate limited, so the client always sees WWW-Authenticate
+        if limit and str(e) != "missing bearer token" and not await limit(None):
             return Reply(429, {"error": "too many requests"}, outcome="rate_limited", reason=str(e))
         return Reply(401, {"error": f"unauthorized: {e}"}, {"WWW-Authenticate": challenge + ', error="invalid_token"'},
                      outcome="unauthorized", reason=str(e))

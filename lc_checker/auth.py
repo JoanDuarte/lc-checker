@@ -6,7 +6,7 @@ issuer, audience, expiry, and maps the token's roles to "reader" or "admin". No 
 
 Config (environment variables / Worker vars):
   MCP_ISSUER       e.g. https://login.microsoftonline.com/<tenant-id>/v2.0   (required)
-  MCP_AUDIENCE     the API's client id or App ID URI, e.g. api://lc-checker   (required)
+  MCP_AUDIENCE     what the token's aud must be; Entra v2 tokens: the API app's client ID (required)
   MCP_JWKS_URL     optional; default: jwks_uri from <issuer>/.well-known/openid-configuration
   MCP_SCOPES       optional; scopes advertised to MCP clients (Entra: api://<app-id>/<scope>)
   MCP_READER_ROLE  default LcChecker.Read    app role (or scope) that may call the tools
