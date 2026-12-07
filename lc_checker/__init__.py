@@ -3,11 +3,11 @@ from . import llm
 from .parse import parse_mt700, parse_document
 from .rules import run_rules, DISCREPANCY, REVIEW, NOT_CHECKED, OK
 
+ORDER = {DISCREPANCY: 0, REVIEW: 1, NOT_CHECKED: 2, OK: 3}
 
-def check(lc_text, files, use_llm=None):
-    """files: list of (filename, str | bytes). Returns a JSON-serialisable report."""
-    use_llm = llm.available() if use_llm is None else use_llm
-    lc = parse_mt700(lc_text)
+
+def read_documents(files, use_llm):
+    """files: list of (filename, str | bytes) -> (parsed docs, notes)."""
     docs, notes = [], []
     for fname, content in files:
         if isinstance(content, bytes):
@@ -17,7 +17,7 @@ def check(lc_text, files, use_llm=None):
                 docs.append({**llm.extract(pdf_bytes=content), "name": fname})
                 continue
             else:
-                notes.append(f"{fname}: PDF skipped. Set ANTHROPIC_API_KEY to extract fields from PDFs, or supply text.")
+                notes.append(f"{fname}: PDF skipped. Set AI_GATEWAY_API_KEY to extract fields from PDFs, or supply text.")
                 continue
         doc = parse_document(content, fname)
         if not doc["kind"] and use_llm:
@@ -26,23 +26,74 @@ def check(lc_text, files, use_llm=None):
             notes.append(f"{fname}: could not tell what document this is; ignored.")
             continue
         docs.append(doc)
+    return docs, notes
 
+
+def findings_for(lc, docs, use_llm):
     findings = run_rules(lc, docs)
     if use_llm:
         findings += llm.compare_descriptions(lc, docs)
-    else:
-        notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set ANTHROPIC_API_KEY to enable.")
+    findings.sort(key=lambda f: ORDER[f.severity])
+    return findings
 
-    order = {DISCREPANCY: 0, REVIEW: 1, NOT_CHECKED: 2, OK: 3}
-    findings.sort(key=lambda f: order[f.severity])
-    counts = {s: sum(f.severity == s for f in findings) for s in order}
-    return {
+
+def summary(findings):
+    counts = {s: sum(f.severity == s for f in findings) for s in ORDER}
+    verdict = "DISCREPANT" if counts[DISCREPANCY] else ("REVIEW" if counts[REVIEW] else "COMPLIANT")
+    return counts, verdict
+
+
+def check(lc_text, files, use_llm=None, amendments=None):
+    """files: list of (filename, str | bytes); amendments: MT707 texts. Returns a JSON-serialisable report."""
+    use_llm = llm.available() if use_llm is None else use_llm
+    amend = None
+    original_text = lc_text
+    if amendments:
+        from .amend import apply_amendments
+        amend = apply_amendments(lc_text, amendments)
+        lc_text = amend["in_force"]
+    lc = parse_mt700(lc_text)
+    docs, notes = read_documents(files, use_llm)
+    findings = findings_for(lc, docs, use_llm)
+    if not use_llm:
+        notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set AI_GATEWAY_API_KEY to enable.")
+    counts, verdict = summary(findings)
+    report = {
         "lc": {k: str(lc[k]) for k in ("lc_number", "beneficiary", "applicant", "currency", "amount",
                                        "expiry_date", "latest_shipment", "port_of_loading", "port_of_discharge")},
         "documents": [{"name": d["name"], "kind": d["kind"]} for d in docs],
         "findings": [f.to_dict() for f in findings],
         "counts": counts,
-        "verdict": "DISCREPANT" if counts[DISCREPANCY] else ("REVIEW" if counts[REVIEW] else "COMPLIANT"),
+        "verdict": verdict,
         "mode": "rules + Claude" if use_llm else "rules only",
         "notes": notes,
     }
+    if amend:
+        report["amendments"] = amendment_report(original_text, amend, findings, docs, use_llm)
+    return report
+
+
+def amendment_report(original_text, amend, findings, docs, use_llm):
+    """Log, Art. 10 warnings, what accepting the pending amendments would change, and risks amendments add."""
+    from .review import review, AMEND, NEGOTIATE
+    out = {"log": amend["log"], "warnings": amend["warnings"]}
+
+    def key(f):
+        return (f.rule, f.document)
+    if amend["has_pending"]:
+        alt = findings_for(parse_mt700(amend["with_pending"]), docs, use_llm)
+        now_bad = {key(f): f for f in findings if f.severity == DISCREPANCY}
+        alt_bad = {key(f): f for f in alt if f.severity == DISCREPANCY}
+        counts, verdict = summary(alt)
+        out["if_pending_accepted"] = {
+            "verdict": verdict, "counts": counts,
+            "resolved": [f.to_dict() for k, f in now_bad.items() if k not in alt_bad],
+            "introduced": [f.to_dict() for k, f in alt_bad.items() if k not in now_bad],
+        }
+
+    def risks(text):
+        return {(r["id"], r["found"]): r for r in review(text)["risks"] if r["severity"] in (AMEND, NEGOTIATE)}
+    before, in_force, pending = risks(original_text), risks(amend["in_force"]), risks(amend["with_pending"])
+    out["new_risks"] = ([{**r, "source": "accepted amendments"} for k, r in in_force.items() if k not in before]
+                        + [{**r, "source": "pending amendments"} for k, r in pending.items() if k not in before and k not in in_force])
+    return out

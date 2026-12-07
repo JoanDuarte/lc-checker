@@ -61,7 +61,7 @@ def applicant_document(lc, t):
     for tag, item in clauses(t):
         m = re.search(r"\b(SIGNED|COUNTERSIGNED|ISSUED|APPROVED|AUTHENTICATED|ENDORSED)\s+BY\s+(THE\s+)?(APPLICANT|BUYER|OPENER)", item)
         if m:
-            doc = item.split(" ISSUED")[0].split(" SIGNED")[0].split(" COUNTERSIGNED")[0]
+            doc = re.split(r"\s+(?:TO BE|ISSUED|SIGNED|COUNTERSIGNED|APPROVED|AUTHENTICATED|ENDORSED)\b|,", item)[0]
             out.append(Risk("A1 applicant-document", AMEND, tag, "A document depends on the buyer",
                             quote(item), f"\"{m.group(0).lower()}\": if the buyer does not sign, the credit cannot be drawn.",
                             f"DELETE \"{quote(doc, 60)}\" AS WORDED. REPLACE BY THE SAME DOCUMENT ISSUED BY AN INDEPENDENT INSPECTION COMPANY AT THE LOADING PORT."))

@@ -44,7 +44,35 @@ def render(report, color=True, show_ok=False):
                + f"  {c['discrepancy']} discrepancies, {c['review']} to review, {c['not_checked']} not checked, {c['ok']} checks passed")
     for note in report["notes"]:
         out.append(paint(f"Note: {note}", "90", color))
+    if report.get("amendments"):
+        out += render_amendments(report["amendments"], color)
     return "\n".join(out)
+
+
+STATUS_COLOR = {"accepted": "32", "pending": "33", "rejected": "90"}
+
+
+def render_amendments(a, color):
+    out = ["", paint("Amendments (MT707), applied in order", "1", color)]
+    for x in a["log"]:
+        out.append(paint(f"  #{x['number']} {x['date']} {x['status'].upper()}", STATUS_COLOR.get(x["status"], "0"), color)
+                   + "  " + "; ".join(x["changes"]))
+    for w in a["warnings"]:
+        out.append(paint(f"  Warning: {w}", "33", color))
+    p = a.get("if_pending_accepted")
+    if p:
+        out.append(f"  If you accept the pending amendments: {p['verdict']}, {p['counts']['discrepancy']} discrepancies.")
+        for f in p["resolved"]:
+            out.append(paint(f"    clears: {f['document']}: {f['found']}", "32", color))
+        for f in p["introduced"]:
+            out.append(paint(f"    adds: {f['document']}: {f['found']}", "31", color))
+        out.append(paint("    Presenting documents that only comply with the amended credit counts as accepting it (UCP 600 Art. 10(c)); "
+                         "an amendment is accepted whole or not at all (Art. 10(e)).", "90", color))
+    for r in a["new_risks"]:
+        out.append(paint(f"  Risk added by {r['source']}: [{r['severity'].upper()}] {r['title']}: {r['found']}", "31", color))
+        if r.get("amendment"):
+            out.append(paint(f"    Ask for: {r['amendment']}", "36", color))
+    return out
 
 
 SEV = {"amend": ("AMEND", "31"), "negotiate": ("NEGOTIATE", "33"), "note": ("NOTE", "90")}
@@ -98,7 +126,8 @@ def main(argv=None):
     ap.add_argument("paths", nargs="+", help="a folder containing mt700.txt + documents, or MT700 file followed by document files")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--all", action="store_true", help="also list checks that passed")
-    ap.add_argument("--no-llm", action="store_true", help="rules only, even if ANTHROPIC_API_KEY is set")
+    ap.add_argument("--no-llm", action="store_true", help="rules only, even if AI_GATEWAY_API_KEY is set")
+    ap.add_argument("--amend", nargs="+", metavar="MT707", help="MT707 amendment files, or a folder of them (applied in 26E order)")
     a = ap.parse_args(argv)
 
     paths = [Path(p) for p in a.paths]
@@ -111,7 +140,11 @@ def main(argv=None):
     lc_text = paths[0].read_text()
     files = [(p.name, p.read_bytes() if p.suffix.lower() == ".pdf" else p.read_text()) for p in paths[1:]]
 
-    report = check(lc_text, files, use_llm=False if a.no_llm else None)
+    amendments = None
+    if a.amend:
+        mt707 = [q for p in map(Path, a.amend) for q in (sorted(p.glob("*.txt")) if p.is_dir() else [p])]
+        amendments = [q.read_text() for q in mt707]
+    report = check(lc_text, files, use_llm=False if a.no_llm else None, amendments=amendments)
     if a.json:
         print(json.dumps(report, indent=2))
     else:
