@@ -16,7 +16,8 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
 MAX_DEPTH = 16
-STRINGS, NOT_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*"'), re.compile(r"[^\[\]{}]")
+STRINGS = re.compile(r'"(?:[^"\\]|\\.)*"?')  # closing quote optional: unterminated strings were quadratic
+NOT_BRACKETS = re.compile(r"[^\[\]{}]")
 DEPTH_STEP = {ord("["): 1, ord("{"): 1, ord("]"): -1, ord("}"): -1}
 
 

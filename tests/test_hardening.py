@@ -48,6 +48,7 @@ class Hardening(unittest.TestCase):
                 check(lc=tag(LC, t, v))
         with self.assertRaisesRegex(ValueError, "32B appear more than once"):
             check(lc=LC + "\n:32B:USD1,00\n")
+        check(lc=LC + "\n:27:2/2\n:20:LC-SAMPLE-260914\n")  # an MT701 continuation repeats 20 and 27
 
     def test_empty_port_in_credit_or_amendment(self):
         check(lc=tag(LC, "44F", ""))
@@ -66,10 +67,14 @@ class Hardening(unittest.TestCase):
 
     def test_deep_json_is_refused_before_parsing(self):
         # 10,000 nested '[' killed the Pyodide isolate in production (Cloudflare 1101)
+        t = time.time()
         for text in ("[" * 10000, "[[]" * 100000, '{"a":' * 50):
             with self.assertRaisesRegex(ValueError, "nested too deeply"):
                 loads(text)
+        with self.assertRaises(ValueError):  # an unterminated string full of \" made the depth scan quadratic
+            loads('["' + '\\"' * 600000)
         self.assertEqual(loads('{"lc": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[\\"[[[["}')["lc"][:3], "[[[")  # brackets in strings don't count
+        self.assertLess(time.time() - t, 1)
         loads(json.dumps({"lc": LC, "docs": DOCS}))
 
     def test_many_short_lines_are_linear(self):

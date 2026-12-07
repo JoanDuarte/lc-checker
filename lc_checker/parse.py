@@ -93,14 +93,19 @@ def originals_required(item):
     return None
 
 
+PARSED_TAGS = ("20", "31C", "31D", "32B", "39A", "43P", "43T", "44C", "44E", "44F", "48")
+
+
 def parse_mt700(text):
     t = mt700_tags(text)
     missing = [tag for tag in ("20", "31D", "32B", "45A", "46A") if tag not in t]
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
-    seen = re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):", text)
-    dups = sorted({tag for tag in seen if seen.count(tag) > 1})
-    if dups:  # mt700_tags keeps the last one; the bank might read the first
+    seen = {}
+    for tag, value in re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):(.*)$", text):
+        seen.setdefault(tag, set()).add(value.strip())
+    dups = sorted(tag for tag in PARSED_TAGS if len(seen.get(tag, ())) > 1)
+    if dups:  # mt700_tags keeps the last one; the bank might read the first. (MT701 repeats :20:/:27: with the same value: fine)
         raise ValueError(f"not a readable MT700: field(s) {', '.join(dups)} appear more than once")
     currency, amount = parse_swift_amount(t["32B"])
     tol = (0.0, 0.0)
