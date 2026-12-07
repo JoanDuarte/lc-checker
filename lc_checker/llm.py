@@ -125,6 +125,7 @@ def extract(text=None, pdf_bytes=None):
     doc = normalize_fields(doc)
     doc["kind"] = raw.get("kind") or (text and doc_kind(text))
     doc["raw"] = layer or ""
+    doc["text_layer"] = bool(squash(layer))  # False for a scan: rules that look for text on the page cannot decide
     doc["provenance"] = provenance
     return doc
 

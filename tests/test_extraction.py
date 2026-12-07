@@ -68,6 +68,17 @@ class Extract(unittest.TestCase):
         self.assertEqual(bl["provenance"]["port_of_discharge"]["status"], "verified")
         self.assertTrue(r["mode"].startswith("rules + AI"))
 
+    def test_scan_is_not_checked_for_missing_text(self):
+        """No page text on a scan: 'B/L date not on the invoice' must be not_checked, never a discrepancy."""
+        lc = (SAMPLE / "00_mt700.txt").read_text()
+        docs = [(p.name, p.read_text()) for p in sorted(SAMPLE.glob("0[1-9]_*.txt")) if "invoice" not in p.name]
+        inv = {k: cell() for k in llm.FIELD_LABELS}
+        inv.update(kind="commercial_invoice", lc_number=cell("LC-SAMPLE-260914", "L/C No: LC-SAMPLE-260914"))
+        with mock.patch.object(llm, "_ask", side_effect=[inv, {"conflicts": []}]), mock.patch.object(llm, "text_layer", return_value=""):
+            r = check(lc, docs + [("inv.pdf", b"%PDF-1.4 scan")], use_llm=True)
+        refs = [f["severity"] for f in r["findings"] if f["rule"] == "invoice_references"]
+        self.assertEqual(refs, ["not_checked"])
+
     def test_available_needs_the_gateway_key(self):
         with mock.patch.dict("os.environ", {}, clear=True):
             self.assertFalse(llm.available())

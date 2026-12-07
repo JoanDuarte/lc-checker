@@ -265,12 +265,20 @@ def credit_number(lc, docs):
     return [Finding("credit_number", OK, "All", "47A", f"Every document shows credit number {lc['lc_number']}.")]
 
 
+def scanned(d):
+    """A document read by the model from an image: there is no page text to search for what is (not) on it."""
+    return d.get("text_layer") is False
+
+
 def invoice_references(lc, docs):
     """46A invoice clause 'showing contract number and B/L date'."""
     inv = by_kind(docs).get("commercial_invoice")
     req = norm(lc["required_docs"].get("commercial_invoice", {}).get("text"))
     if not inv or "SHOWING" not in req:
         return []
+    if scanned(inv):
+        return [Finding("invoice_references", NOT_CHECKED, "Commercial invoice", "46A",
+                        "Scanned invoice: whether it shows the references 46A asks for was not checked. Confirm by eye.")]
     out, raw = [], norm(inv.get("raw"))
     m = re.search(r"CONTRACT NO\.?\s*([A-Z0-9/-]+)", lc["goods"].upper())
     if "CONTRACT NUMBER" in req and m and norm(m.group(1)) not in raw:
@@ -306,6 +314,9 @@ def on_board_and_charter(lc, docs):
     bl = by_kind(docs).get("bill_of_lading")
     if not bl:
         return []
+    if scanned(bl):
+        return [Finding("on_board", NOT_CHECKED, "Bill of lading", "UCP 600 Art. 20(a)(ii), (vi)",
+                        "Scanned B/L: on-board notation and charter party wording were not checked. Confirm by eye.")]
     out, raw = [], norm(bl.get("raw"))
     if "RECEIVED FOR SHIPMENT" in raw and not bl.get("on_board_date"):
         out.append(Finding("on_board", DISCREPANCY, "Bill of lading", "UCP 600 Art. 20(a)(ii)",
@@ -365,13 +376,17 @@ def bill_of_lading(lc, docs):
     if "FREIGHT PREPAID" in req and "PREPAID" not in norm(bl.get("freight")):
         out.append(Finding("bl_freight", DISCREPANCY, "Bill of lading", "46A; ISBP 821 section E",
                            f"Freight shows \"{bl.get('freight')}\"; 46A requires FREIGHT PREPAID (CIF).", "Have the B/L marked FREIGHT PREPAID."))
-    dirty = re.search(r"\b(DAMAGED|TORN|WET DAMAGE|STAINED|LEAKING|BROKEN|INSUFFICIENT PACKING)\b", norm(bl["raw"]))
+    dirty = None if scanned(bl) else re.search(r"\b(DAMAGED|TORN|WET DAMAGE|STAINED|LEAKING|BROKEN|INSUFFICIENT PACKING)\b", norm(bl["raw"]))
     if dirty:
         out.append(Finding("bl_clean", DISCREPANCY, "Bill of lading", "UCP 600 Art. 27",
                            f"B/L carries a clause about the goods' condition (\"{dirty.group(0)}\"): not a clean transport document.",
                            "Obtain a clean B/L; resolve the cargo condition with the carrier first."))
-    checked = ["clean"] + (["consigned to order"] if "ORDER" in req else []) + (["freight prepaid"] if "FREIGHT PREPAID" in req else [])
-    return out or [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", ", ".join(checked).capitalize() + ".")]
+    checked = ([] if scanned(bl) else ["clean"]) + (["consigned to order"] if "ORDER" in req else []) + (["freight prepaid"] if "FREIGHT PREPAID" in req else [])
+    unchecked = [Finding("bl_clean", NOT_CHECKED, "Bill of lading", "UCP 600 Art. 27",
+                         "Scanned B/L: clauses on the goods' condition were not searched for. Confirm by eye.")] if scanned(bl) else []
+    if out or not checked:
+        return out + unchecked
+    return [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", ", ".join(checked).capitalize() + ".")] + unchecked
 
 
 def insurance(lc, docs):

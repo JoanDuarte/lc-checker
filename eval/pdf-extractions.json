@@ -1,0 +1,1385 @@
+{
+ "text-layer PDF": {
+  "01_commercial_invoice.pdf": {
+   "number": "KRR-INV-2026-031",
+   "date": "2026-10-23",
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+   "made_out_to": "ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "LEAD CONCENTRATE WITH SILVER CONTENT",
+   "currency": "USD",
+   "gross_value": 313145.2,
+   "amount": 281830.68,
+   "quantity_wmt": 124.65,
+   "quantity_dmt": 118.168,
+   "incoterm": "CIF Port of Shanghai, China (Incoterms 2020)",
+   "originals": 3.0,
+   "moisture": 5.2,
+   "price": 2650.0,
+   "contract_number": "KRR-OFM-2026-014",
+   "kind": "commercial_invoice",
+   "raw": "PROVISIONAL COMMERCIAL INVOICE SYNTHETIC SAMPLE not a real document\nInvoice No: KRR-INV-2026-031\nInvoice date: 2026-10-23\nIssued by: KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa\nBuyer: ORIENT FICTIVE METALS CO., LTD., Shanghai, China\nL/C No: LC-SAMPLE-260914\nContract No: KRR-OFM-2026-014\nB/L No: MBLU-DUR-0714522 dated 2026-10-22\nDescription of goods: LEAD CONCENTRATE WITH SILVER CONTENT\nPacking: big bags in 5 x 20ft containers\nIncoterm: CIF Port of Shanghai, China (Incoterms 2020)\nQuantity (WMT): 124.650\nMoisture: 5.20%\nNet dry weight: 118.168 DMT\nProvisional price: USD 2,650.00 per DMT (per certi\ufb01cates of quality and weight)\nCurrency: USD\nGross provisional value: USD 313,145.20\nAmount payable: USD 281,830.68 (90% of gross provisional value)\nOriginals: 3\nCopies: 2\nSigned: for KESTREL RIDGE RESOURCES (PTY) LTD\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "KRR-INV-2026-031",
+     "quote": "Invoice No: KRR-INV-2026-031",
+     "page": 1,
+     "status": "verified"
+    },
+    "date": {
+     "value": "2026-10-23",
+     "quote": "Invoice date: 2026-10-23",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+     "quote": "Issued by: KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+     "page": 1,
+     "status": "verified"
+    },
+    "made_out_to": {
+     "value": "ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+     "quote": "Buyer: ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "LEAD CONCENTRATE WITH SILVER CONTENT",
+     "quote": "Description of goods: LEAD CONCENTRATE WITH SILVER CONTENT",
+     "page": 1,
+     "status": "verified"
+    },
+    "currency": {
+     "value": "USD",
+     "quote": "Currency: USD",
+     "page": 1,
+     "status": "verified"
+    },
+    "gross_value": {
+     "value": "USD 313,145.20",
+     "quote": "Gross provisional value: USD 313,145.20",
+     "page": 1,
+     "status": "verified"
+    },
+    "amount": {
+     "value": "USD 281,830.68",
+     "quote": "Amount payable: USD 281,830.68",
+     "page": 1,
+     "status": "verified"
+    },
+    "quantity_wmt": {
+     "value": "124.650",
+     "quote": "Quantity (WMT): 124.650",
+     "page": 1,
+     "status": "verified"
+    },
+    "quantity_dmt": {
+     "value": "118.168 DMT",
+     "quote": "Net dry weight: 118.168 DMT",
+     "page": 1,
+     "status": "verified"
+    },
+    "incoterm": {
+     "value": "CIF Port of Shanghai, China (Incoterms 2020)",
+     "quote": "Incoterm: CIF Port of Shanghai, China (Incoterms 2020)",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "3",
+     "quote": "Originals: 3",
+     "page": 1,
+     "status": "verified"
+    },
+    "moisture": {
+     "value": "5.20%",
+     "quote": "Moisture: 5.20%",
+     "page": 1,
+     "status": "verified"
+    },
+    "price": {
+     "value": "USD 2,650.00 per DMT",
+     "quote": "Provisional price: USD 2,650.00 per DMT",
+     "page": 1,
+     "status": "verified"
+    },
+    "contract_number": {
+     "value": "KRR-OFM-2026-014",
+     "quote": "Contract No: KRR-OFM-2026-014",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "01_commercial_invoice.pdf"
+  },
+  "02_bill_of_lading.pdf": {
+   "number": "MBLU-DUR-0714522",
+   "issuer": "MERIDIAN BLUE LINES, as carrier, Durban",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+   "gross_weight_kg": 124800.0,
+   "on_board_date": "2026-10-22",
+   "port_of_loading": "Durban, South Africa",
+   "port_of_discharge": "Tianjin Xingang, China",
+   "transhipment_port": "None",
+   "vessel": "MV CORAL PROMISE Voyage 07E",
+   "consignee": "TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+   "freight": "PREPAID",
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 3.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "marks": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "packages": 125.0,
+   "notify": "ORIENT FICTIVE METALS CO., LTD., Shanghai",
+   "kind": "bill_of_lading",
+   "raw": "OCEAN BILL OF LADING (MERIDIAN BLUE LINES -\nfictional carrier)\nSYNTHETIC\nSAMPLE\nnot a real\ndocument\nB/L No: MBLU-DUR-0714522\nIssued by: MERIDIAN BLUE LINES, as carrier, Durban\nShipper: KESTREL RIDGE RESOURCES (PTY) LTD\nConsignee: TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH\nNotify party: ORIENT FICTIVE METALS CO., LTD., Shanghai\nL/C No: LC-SAMPLE-260914\nVessel: MV CORAL PROMISE  Voyage 07E\nPort of loading: Durban, South Africa\nPort of discharge: Tianjin Xingang, China\nPort of transhipment: None\nShipped on board date: 2026-10-22\nContainer nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059\nSeal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105\nMarks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI\nNumber of packages: 125 big bags\nDescription: 5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore\nGross weight (kg): 124,800\nFreight: PREPAID\nClean on board.\nNumber of original B/Ls: 3 (three)\nOriginals: 3\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "MBLU-DUR-0714522",
+     "quote": "B/L No: MBLU-DUR-0714522",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "MERIDIAN BLUE LINES, as carrier, Durban",
+     "quote": "Issued by: MERIDIAN BLUE LINES, as carrier, Durban",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+     "quote": "Description: 5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+     "page": 1,
+     "status": "verified"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "verified"
+    },
+    "on_board_date": {
+     "value": "2026-10-22",
+     "quote": "Shipped on board date: 2026-10-22",
+     "page": 1,
+     "status": "verified"
+    },
+    "port_of_loading": {
+     "value": "Durban, South Africa",
+     "quote": "Port of loading: Durban, South Africa",
+     "page": 1,
+     "status": "verified"
+    },
+    "port_of_discharge": {
+     "value": "Tianjin Xingang, China",
+     "quote": "Port of discharge: Tianjin Xingang, China",
+     "page": 1,
+     "status": "verified"
+    },
+    "transhipment_port": {
+     "value": "None",
+     "quote": "Port of transhipment: None",
+     "page": 1,
+     "status": "verified"
+    },
+    "vessel": {
+     "value": "MV CORAL PROMISE Voyage 07E",
+     "quote": "Vessel: MV CORAL PROMISE Voyage 07E",
+     "page": 1,
+     "status": "verified"
+    },
+    "consignee": {
+     "value": "TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+     "quote": "Consignee: TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+     "page": 1,
+     "status": "verified"
+    },
+    "freight": {
+     "value": "PREPAID",
+     "quote": "Freight: PREPAID",
+     "page": 1,
+     "status": "verified"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "3",
+     "quote": "Originals: 3",
+     "page": 1,
+     "status": "verified"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "verified"
+    },
+    "marks": {
+     "value": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "quote": "Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "page": 1,
+     "status": "verified"
+    },
+    "packages": {
+     "value": "125 big bags",
+     "quote": "Number of packages: 125 big bags",
+     "page": 1,
+     "status": "verified"
+    },
+    "notify": {
+     "value": "ORIENT FICTIVE METALS CO., LTD., Shanghai",
+     "quote": "Notify party: ORIENT FICTIVE METALS CO., LTD., Shanghai",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "02_bill_of_lading.pdf"
+  },
+  "03_certificate_of_quality.pdf": {
+   "number": "NIS-Q-26-4471",
+   "date": "2026-10-21",
+   "issuer": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore, origin Malawi",
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "kind": "certificate_of_quality",
+   "raw": "CERTIFICATE OF QUALITY SYNTHETIC SAMPLE not a real document\nCerti\ufb01cate No: NIS-Q-26-4471\nDate of issue: 2026-10-21\nIssued by: NORTHGATE INSPECTION SERVICES (\ufb01ctional), Johannesburg\nL/C No: LC-SAMPLE-260914\nCommodity: High grade lead/silver ore, origin Malawi\nPlace of sampling: neutral bonded warehouse, Johannesburg; loading supervised into 5 x 20ft containers\nContainers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059\nResults (dry basis):\n  Pb   64.80 %\n  Ag   912 g/DMT\n  S     7.10 %\n  SiO2 14.30 %\n  As    0.21 %\nOriginals: 1\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "NIS-Q-26-4471",
+     "quote": "Certificate No: NIS-Q-26-4471",
+     "page": 1,
+     "status": "verified"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date of issue: 2026-10-21",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "quote": "Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "High grade lead/silver ore, origin Malawi",
+     "quote": "Commodity: High grade lead/silver ore, origin Malawi",
+     "page": 1,
+     "status": "verified"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "03_certificate_of_quality.pdf"
+  },
+  "04_certificate_of_weight.pdf": {
+   "number": "NIS-W-26-4472",
+   "date": "2026-10-21",
+   "issuer": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore",
+   "quantity_wmt": 124.65,
+   "quantity_dmt": 118.168,
+   "gross_weight_kg": 124800.0,
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "packages": 125.0,
+   "moisture": 5.2,
+   "kind": "certificate_of_weight",
+   "raw": "CERTIFICATE OF WEIGHT SYNTHETIC SAMPLE not a real document\nCerti\ufb01cate No: NIS-W-26-4472\nDate of issue: 2026-10-21\nIssued by: NORTHGATE INSPECTION SERVICES (\ufb01ctional), Johannesburg\nL/C No: LC-SAMPLE-260914\nCommodity: High grade lead/silver ore\nContainers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059\nSeal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105\nMethod: weighbridge at warehouse, each container weighed loaded and empty\nBags: 125 big bags\nGross weight (kg): 124,800\nNet wet weight: 124.650 WMT\nMoisture: 5.20 %\nNet dry weight: 118.168 DMT\nOriginals: 1\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "NIS-W-26-4472",
+     "quote": "Certificate No: NIS-W-26-4472",
+     "page": 1,
+     "status": "verified"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date of issue: 2026-10-21",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "quote": "Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "High grade lead/silver ore",
+     "quote": "Commodity: High grade lead/silver ore",
+     "page": 1,
+     "status": "verified"
+    },
+    "quantity_wmt": {
+     "value": "124.650 WMT",
+     "quote": "Net wet weight: 124.650 WMT",
+     "page": 1,
+     "status": "verified"
+    },
+    "quantity_dmt": {
+     "value": "118.168 DMT",
+     "quote": "Net dry weight: 118.168 DMT",
+     "page": 1,
+     "status": "verified"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "verified"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "verified"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "verified"
+    },
+    "packages": {
+     "value": "125 big bags",
+     "quote": "Bags: 125 big bags",
+     "page": 1,
+     "status": "verified"
+    },
+    "moisture": {
+     "value": "5.20 %",
+     "quote": "Moisture: 5.20 %",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "04_certificate_of_weight.pdf"
+  },
+  "05_packing_list.pdf": {
+   "number": "KRR-PL-2026-031",
+   "date": "2026-10-21",
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore in big bags",
+   "quantity_wmt": 124.65,
+   "gross_weight_kg": 124800.0,
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "marks": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "packages": 125.0,
+   "kind": "packing_list",
+   "raw": "PACKING LIST SYNTHETIC SAMPLE not a real document\nPacking list No: KRR-PL-2026-031\nDate: 2026-10-21\nIssued by: KESTREL RIDGE RESOURCES (PTY) LTD\nL/C No: LC-SAMPLE-260914\nDescription: High grade lead/silver ore in big bags\nContainer      Bags   Gross kg\nZZZU1000017     25    24,960\nZZZU1000022     25    24,940\nZZZU1000038     25    24,980\nZZZU1000043     25    24,950\nZZZU1000059     25    24,970\nContainer nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059\nSeal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105\nMarks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI\nTotal bags: 125\nGross weight (kg): 124,800\nNet wet weight: 124.650 WMT\nOriginals: 1\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "KRR-PL-2026-031",
+     "quote": "Packing list No: KRR-PL-2026-031",
+     "page": 1,
+     "status": "verified"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date: 2026-10-21",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "Issued by: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "High grade lead/silver ore in big bags",
+     "quote": "Description: High grade lead/silver ore in big bags",
+     "page": 1,
+     "status": "verified"
+    },
+    "quantity_wmt": {
+     "value": "124.650 WMT",
+     "quote": "Net wet weight: 124.650 WMT",
+     "page": 1,
+     "status": "verified"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "verified"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "verified"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "verified"
+    },
+    "marks": {
+     "value": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "quote": "Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "page": 1,
+     "status": "verified"
+    },
+    "packages": {
+     "value": "125",
+     "quote": "Total bags: 125",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "05_packing_list.pdf"
+  },
+  "06_insurance_certificate.pdf": {
+   "number": "HMI-26-88310",
+   "date": "2026-10-20",
+   "issuer": "HARBOURLINE MARINE INSURANCE (fictional)",
+   "made_out_to": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+   "port_of_loading": "Durban, South Africa",
+   "port_of_discharge": "Shanghai, China",
+   "vessel": "MV CORAL PROMISE Voyage 07E",
+   "originals": 2.0,
+   "insured_amount": 281830.68,
+   "insured_currency": "USD",
+   "endorsement": "Endorsed in blank by the assured",
+   "cover": "Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+   "kind": "insurance",
+   "raw": "MARINE CARGO INSURANCE CERTIFICATE SYNTHETIC SAMPLE not a real document\nCerti\ufb01cate No: HMI-26-88310\nDate of issue: 2026-10-20\nIssued by: HARBOURLINE MARINE INSURANCE (\ufb01ctional)\nAssured: KESTREL RIDGE RESOURCES (PTY) LTD\nL/C No: LC-SAMPLE-260914\nGoods: High grade lead/silver ore, 125 big bags in 5 x 20ft containers\nVessel: MV CORAL PROMISE  Voyage 07E\nPort of loading: Durban, South Africa\nPort of discharge: Shanghai, China\nInsured currency: USD\nInsured amount: USD 281,830.68\nConditions: Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse\nClaims payable in: Shanghai, China\nEndorsement: Endorsed in blank by the assured\nOriginals: 2\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "number": {
+     "value": "HMI-26-88310",
+     "quote": "Certificate No: HMI-26-88310",
+     "page": 1,
+     "status": "verified"
+    },
+    "date": {
+     "value": "2026-10-20",
+     "quote": "Date of issue: 2026-10-20",
+     "page": 1,
+     "status": "verified"
+    },
+    "issuer": {
+     "value": "HARBOURLINE MARINE INSURANCE (fictional)",
+     "quote": "Issued by: HARBOURLINE MARINE INSURANCE (fictional)",
+     "page": 1,
+     "status": "verified"
+    },
+    "made_out_to": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "Assured: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "description": {
+     "value": "High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+     "quote": "Goods: High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+     "page": 1,
+     "status": "verified"
+    },
+    "port_of_loading": {
+     "value": "Durban, South Africa",
+     "quote": "Port of loading: Durban, South Africa",
+     "page": 1,
+     "status": "verified"
+    },
+    "port_of_discharge": {
+     "value": "Shanghai, China",
+     "quote": "Port of discharge: Shanghai, China",
+     "page": 1,
+     "status": "verified"
+    },
+    "vessel": {
+     "value": "MV CORAL PROMISE Voyage 07E",
+     "quote": "Vessel: MV CORAL PROMISE Voyage 07E",
+     "page": 1,
+     "status": "verified"
+    },
+    "originals": {
+     "value": "2",
+     "quote": "Originals: 2",
+     "page": 1,
+     "status": "verified"
+    },
+    "insured_amount": {
+     "value": "USD 281,830.68",
+     "quote": "Insured amount: USD 281,830.68",
+     "page": 1,
+     "status": "verified"
+    },
+    "insured_currency": {
+     "value": "USD",
+     "quote": "Insured currency: USD",
+     "page": 1,
+     "status": "verified"
+    },
+    "endorsement": {
+     "value": "Endorsed in blank by the assured",
+     "quote": "Endorsement: Endorsed in blank by the assured",
+     "page": 1,
+     "status": "verified"
+    },
+    "cover": {
+     "value": "Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+     "quote": "Conditions: Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "06_insurance_certificate.pdf"
+  },
+  "07_cover_letter.pdf": {
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "made_out_to": "ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+   "lc_number": "LC-SAMPLE-260914",
+   "presentation_date": "2026-11-16",
+   "kind": "cover_letter",
+   "raw": "COVER LETTER - PRESENTATION OF DOCUMENTS SYNTHETIC SAMPLE not a real document\nTo: ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)\nFrom: KESTREL RIDGE RESOURCES (PTY) LTD\nCredit number: LC-SAMPLE-260914\nPresentation date: 2026-11-16\nWe present the following documents under the above credit and request payment at sight:\n  provisional invoice 3 originals + 2 copies; full set 3/3 bills of lading;\n  certi\ufb01cates of quality and weight; packing list; insurance certi\ufb01cate in duplicate.\nGenerated for lc-checker tests. All parties, vessels and numbers are \ufb01ctional.",
+   "text_layer": true,
+   "provenance": {
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "From: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "verified"
+    },
+    "made_out_to": {
+     "value": "ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+     "quote": "To: ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+     "page": 1,
+     "status": "verified"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "Credit number: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "verified"
+    },
+    "presentation_date": {
+     "value": "2026-11-16",
+     "quote": "Presentation date: 2026-11-16",
+     "page": 1,
+     "status": "verified"
+    }
+   },
+   "name": "07_cover_letter.pdf"
+  }
+ },
+ "scanned PDF": {
+  "01_commercial_invoice.pdf": {
+   "number": "KRR-INV-2026-031",
+   "date": "2026-10-23",
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+   "made_out_to": "ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "LEAD CONCENTRATE WITH SILVER CONTENT",
+   "currency": "USD",
+   "gross_value": 313145.2,
+   "amount": 281830.68,
+   "quantity_wmt": 124.65,
+   "quantity_dmt": 118.168,
+   "incoterm": "CIF Port of Shanghai, China (Incoterms 2020)",
+   "originals": 3.0,
+   "packages": 5.0,
+   "moisture": 5.2,
+   "price": 2650.0,
+   "contract_number": "KRR-OFM-2026-014",
+   "kind": "commercial_invoice",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "KRR-INV-2026-031",
+     "quote": "Invoice No: KRR-INV-2026-031",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "date": {
+     "value": "2026-10-23",
+     "quote": "Invoice date: 2026-10-23",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+     "quote": "Issued by: KESTREL RIDGE RESOURCES (PTY) LTD, Johannesburg, South Africa",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "made_out_to": {
+     "value": "ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+     "quote": "Buyer: ORIENT FICTIVE METALS CO., LTD., Shanghai, China",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "LEAD CONCENTRATE WITH SILVER CONTENT",
+     "quote": "Description of goods: LEAD CONCENTRATE WITH SILVER CONTENT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "currency": {
+     "value": "USD",
+     "quote": "Currency: USD",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "gross_value": {
+     "value": "USD 313,145.20",
+     "quote": "Gross provisional value: USD 313,145.20",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "amount": {
+     "value": "USD 281,830.68",
+     "quote": "Amount payable: USD 281,830.68",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "quantity_wmt": {
+     "value": "124.650",
+     "quote": "Quantity (WMT): 124.650",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "quantity_dmt": {
+     "value": "118.168 DMT",
+     "quote": "Net dry weight: 118.168 DMT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "incoterm": {
+     "value": "CIF Port of Shanghai, China (Incoterms 2020)",
+     "quote": "Incoterm: CIF Port of Shanghai, China (Incoterms 2020)",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "3",
+     "quote": "Originals: 3",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "packages": {
+     "value": "big bags in 5 x 20ft containers",
+     "quote": "Packing: big bags in 5 x 20ft containers",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "moisture": {
+     "value": "5.20%",
+     "quote": "Moisture: 5.20%",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "price": {
+     "value": "USD 2,650.00 per DMT",
+     "quote": "Provisional price: USD 2,650.00 per DMT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "contract_number": {
+     "value": "KRR-OFM-2026-014",
+     "quote": "Contract No: KRR-OFM-2026-014",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "01_commercial_invoice.pdf"
+  },
+  "02_bill_of_lading.pdf": {
+   "number": "MBLU-DUR-0714522",
+   "issuer": "MERIDIAN BLUE LINES, as carrier, Durban",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+   "gross_weight_kg": 124800.0,
+   "on_board_date": "2026-10-22",
+   "port_of_loading": "Durban, South Africa",
+   "port_of_discharge": "Tianjin Xingang, China",
+   "transhipment_port": "None",
+   "vessel": "MV CORAL PROMISE Voyage 07E",
+   "consignee": "TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+   "freight": "PREPAID",
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 3.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "marks": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "packages": 125.0,
+   "notify": "ORIENT FICTIVE METALS CO., LTD., Shanghai",
+   "kind": "bill_of_lading",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "MBLU-DUR-0714522",
+     "quote": "B/L No: MBLU-DUR-0714522",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "MERIDIAN BLUE LINES, as carrier, Durban",
+     "quote": "Issued by: MERIDIAN BLUE LINES, as carrier, Durban",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+     "quote": "Description: 5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "on_board_date": {
+     "value": "2026-10-22",
+     "quote": "Shipped on board date: 2026-10-22",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "port_of_loading": {
+     "value": "Durban, South Africa",
+     "quote": "Port of loading: Durban, South Africa",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "port_of_discharge": {
+     "value": "Tianjin Xingang, China",
+     "quote": "Port of discharge: Tianjin Xingang, China",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "transhipment_port": {
+     "value": "None",
+     "quote": "Port of transhipment: None",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "vessel": {
+     "value": "MV CORAL PROMISE Voyage 07E",
+     "quote": "Vessel: MV CORAL PROMISE  Voyage 07E",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "consignee": {
+     "value": "TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+     "quote": "Consignee: TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "freight": {
+     "value": "PREPAID",
+     "quote": "Freight: PREPAID",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "3",
+     "quote": "Originals: 3",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "marks": {
+     "value": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "quote": "Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "packages": {
+     "value": "125 big bags",
+     "quote": "Number of packages: 125 big bags",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "notify": {
+     "value": "ORIENT FICTIVE METALS CO., LTD., Shanghai",
+     "quote": "Notify party: ORIENT FICTIVE METALS CO., LTD., Shanghai",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "02_bill_of_lading.pdf"
+  },
+  "03_certificate_of_quality.pdf": {
+   "number": "NIS-Q-26-4471",
+   "date": "2026-10-21",
+   "issuer": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore, origin Malawi",
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "kind": "certificate_of_quality",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "NIS-Q-26-4471",
+     "quote": "Certificate No: NIS-Q-26-4471",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date of issue: 2026-10-21",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "quote": "Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "High grade lead/silver ore, origin Malawi",
+     "quote": "Commodity: High grade lead/silver ore, origin Malawi",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "03_certificate_of_quality.pdf"
+  },
+  "04_certificate_of_weight.pdf": {
+   "number": "NIS-W-26-4472",
+   "date": "2026-10-21",
+   "issuer": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore",
+   "quantity_wmt": 124.65,
+   "quantity_dmt": 118.168,
+   "gross_weight_kg": 124800.0,
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "packages": 125.0,
+   "moisture": 5.2,
+   "kind": "certificate_of_weight",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "NIS-W-26-4472",
+     "quote": "Certificate No: NIS-W-26-4472",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date of issue: 2026-10-21",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "quote": "Issued by: NORTHGATE INSPECTION SERVICES (fictional), Johannesburg",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "High grade lead/silver ore",
+     "quote": "Commodity: High grade lead/silver ore",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "quantity_wmt": {
+     "value": "124.650 WMT",
+     "quote": "Net wet weight: 124.650 WMT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "quantity_dmt": {
+     "value": "118.168 DMT",
+     "quote": "Net dry weight: 118.168 DMT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Containers: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "packages": {
+     "value": "125 big bags",
+     "quote": "Bags: 125 big bags",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "moisture": {
+     "value": "5.20 %",
+     "quote": "Moisture: 5.20 %",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "04_certificate_of_weight.pdf"
+  },
+  "05_packing_list.pdf": {
+   "number": "KRR-PL-2026-031",
+   "date": "2026-10-21",
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore in big bags",
+   "quantity_wmt": 124.65,
+   "gross_weight_kg": 124800.0,
+   "containers": [
+    "ZZZU1000017",
+    "ZZZU1000022",
+    "ZZZU1000038",
+    "ZZZU1000043",
+    "ZZZU1000059"
+   ],
+   "originals": 1.0,
+   "seals": [
+    "KRS0045101",
+    "KRS0045102",
+    "KRS0045103",
+    "KRS0045104",
+    "KRS0045105"
+   ],
+   "marks": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "packages": 125.0,
+   "kind": "packing_list",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "KRR-PL-2026-031",
+     "quote": "Packing list No: KRR-PL-2026-031",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "date": {
+     "value": "2026-10-21",
+     "quote": "Date: 2026-10-21",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "Issued by: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "High grade lead/silver ore in big bags",
+     "quote": "Description: High grade lead/silver ore in big bags",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "quantity_wmt": {
+     "value": "124.650 WMT",
+     "quote": "Net wet weight: 124.650 WMT",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "gross_weight_kg": {
+     "value": "124,800",
+     "quote": "Gross weight (kg): 124,800",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "containers": {
+     "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "quote": "Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "1",
+     "quote": "Originals: 1",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "seals": {
+     "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "marks": {
+     "value": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "quote": "Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "packages": {
+     "value": "125",
+     "quote": "Total bags: 125",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "05_packing_list.pdf"
+  },
+  "06_insurance_certificate.pdf": {
+   "number": "HMI-26-88310",
+   "date": "2026-10-20",
+   "issuer": "HARBOURLINE MARINE INSURANCE (fictional)",
+   "made_out_to": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "lc_number": "LC-SAMPLE-260914",
+   "description": "High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+   "port_of_loading": "Durban, South Africa",
+   "port_of_discharge": "Shanghai, China",
+   "vessel": "MV CORAL PROMISE  Voyage 07E",
+   "originals": 2.0,
+   "insured_amount": 281830.68,
+   "insured_currency": "USD",
+   "endorsement": "Endorsed in blank by the assured",
+   "cover": "Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+   "kind": "insurance",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "number": {
+     "value": "HMI-26-88310",
+     "quote": "Certificate No: HMI-26-88310",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "date": {
+     "value": "2026-10-20",
+     "quote": "Date of issue: 2026-10-20",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "issuer": {
+     "value": "HARBOURLINE MARINE INSURANCE (fictional)",
+     "quote": "Issued by: HARBOURLINE MARINE INSURANCE (fictional)",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "made_out_to": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "Assured: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "L/C No: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "description": {
+     "value": "High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+     "quote": "Goods: High grade lead/silver ore, 125 big bags in 5 x 20ft containers",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "port_of_loading": {
+     "value": "Durban, South Africa",
+     "quote": "Port of loading: Durban, South Africa",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "port_of_discharge": {
+     "value": "Shanghai, China",
+     "quote": "Port of discharge: Shanghai, China",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "vessel": {
+     "value": "MV CORAL PROMISE  Voyage 07E",
+     "quote": "Vessel: MV CORAL PROMISE  Voyage 07E",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "originals": {
+     "value": "2",
+     "quote": "Originals: 2",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "insured_amount": {
+     "value": "USD 281,830.68",
+     "quote": "Insured amount: USD 281,830.68",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "insured_currency": {
+     "value": "USD",
+     "quote": "Insured currency: USD",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "endorsement": {
+     "value": "Endorsed in blank by the assured",
+     "quote": "Endorsement: Endorsed in blank by the assured",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "cover": {
+     "value": "Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+     "quote": "Conditions: Institute Cargo Clauses (A) 1/1/2009, warehouse to warehouse",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "06_insurance_certificate.pdf"
+  },
+  "07_cover_letter.pdf": {
+   "issuer": "KESTREL RIDGE RESOURCES (PTY) LTD",
+   "made_out_to": "ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+   "lc_number": "LC-SAMPLE-260914",
+   "presentation_date": "2026-11-16",
+   "kind": "cover_letter",
+   "raw": "",
+   "text_layer": false,
+   "provenance": {
+    "issuer": {
+     "value": "KESTREL RIDGE RESOURCES (PTY) LTD",
+     "quote": "From: KESTREL RIDGE RESOURCES (PTY) LTD",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "made_out_to": {
+     "value": "ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+     "quote": "To: ZETA FICTIONAL BANK, Johannesburg branch (nominated bank)",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "lc_number": {
+     "value": "LC-SAMPLE-260914",
+     "quote": "Credit number: LC-SAMPLE-260914",
+     "page": 1,
+     "status": "no text layer"
+    },
+    "presentation_date": {
+     "value": "2026-11-16",
+     "quote": "Presentation date: 2026-11-16",
+     "page": 1,
+     "status": "no text layer"
+    }
+   },
+   "name": "07_cover_letter.pdf"
+  }
+ }
+}
