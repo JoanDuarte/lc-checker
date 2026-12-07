@@ -3,3 +3,5 @@ __pycache__/
 docs/_video/
 *.egg-info/
 uv.lock
+dist/
+.wrangler/

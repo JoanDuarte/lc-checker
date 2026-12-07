@@ -1,8 +1,16 @@
 # lc-checker
 
-Check a set of shipping documents against an MT700 letter of credit **before** you present them to the bank.
+**Catch letter-of-credit discrepancies before the bank does.** lc-checker reads an MT700 and the shipping documents (invoice, B/L, certificates, insurance, cover letter) and runs 14 UCP 600 / ISBP 821 checks. Each discrepancy comes with the article it breaks and the fix. It's built for trade finance and operations teams at commodity traders, so they can fix documents before presentation instead of paying refusal fees and waiting to get paid.
 
-![CLI demo](docs/cli-demo.gif)
+**Try it in one command** (Python 3.10+, no install, no dependencies, from a checkout of this repo):
+
+```sh
+python3 -m lc_checker examples/lead-silver-ore
+```
+
+<!-- LIVE DEMO: add the workers.dev link here after `npx wrangler deploy` (see docs/deploy.md) -->
+
+![Web demo: 4 discrepancies found in the lead/silver ore sample](docs/web-report.png)
 
 ## The problem
 
@@ -49,7 +57,9 @@ lc-checker-web            # or: python -m lc_checker.web [port]
 
 It runs on the standard library only (no `web` extra needed) and binds to localhost. Run it from the repo checkout: the sample case is read from `examples/`. Drop in your own MT700 and documents (.txt, or .pdf with Claude enabled).
 
-![Web report](docs/web-report.png)
+The same page is set up to deploy as a public link on Cloudflare Workers. The engine runs unchanged as a Python Worker, in rules-only mode with no API key. Local preview: `npx wrangler dev`. Deploy steps are in [docs/deploy.md](docs/deploy.md).
+
+![CLI demo](docs/cli-demo.gif)
 
 A short screen recording is in [docs/demo.mp4](docs/demo.mp4). To regenerate all media: `uv run --with playwright python scripts/record_demo.py` (needs Google Chrome and ffmpeg).
 

@@ -1,21 +1,19 @@
-# Demo video script (60–90 s)
+# Demo video script (~60 s)
 
-Audience: trade finance / operations at a physical commodity trader. Format: screen recording with voice-over, 1280×800, terminal + browser. Target length about 85 s.
+Record the screen first, then Joan records the voice over it. The voice-over is about 140 words, which fits 60 s at a calm pace (about 2.3 words per second). Format: 1280×800, browser plus one terminal shot. Say "synthetic sample" once. Call it a pre-check; don't claim it replaces the bank's examiner.
 
-| Time | On screen | Voice-over |
+| Time | Screen (record this) | Voice-over (read this) |
 |---|---|---|
-| 0:00–0:10 | Title card: "lc-checker: catch LC discrepancies before the bank does" | "Under a letter of credit we get paid only if the documents match. Many first presentations don't, and each discrepancy costs fees and days." |
-| 0:10–0:20 | `examples/lead-silver-ore/` in the file tree: the MT700 plus 7 documents | "A synthetic case: 125 tonnes of lead/silver ore, Durban to Shanghai, CIF. The MT700 plus seven documents." |
-| 0:20–0:35 | Terminal: type `lc-checker examples/lead-silver-ore`, output appears (see `docs/cli-demo.gif`) | "One command reads the credit and the documents and runs fourteen UCP 600 checks." |
-| 0:35–0:55 | Highlight each of the 4 red findings in turn | "It finds four discrepancies. Presented on day 25 against a 21-day window. The B/L discharges at Tianjin, not Shanghai. The invoice paraphrases the goods description. And insurance only covers the amount drawn, well short of the 110% of CIF value that Article 28 requires. Each one comes with the article and the fix." |
-| 0:55–1:05 | Browser: `lc-checker-web` → Load sample case → Check documents → red verdict banner | "The same engine runs behind a small web page, so the ops desk can drop in files without a terminal." |
-| 1:05–1:15 | Tick "Show passed checks", scroll | "Passed checks are listed too. Any check it can't run is marked 'not checked', so a missing field never passes silently." |
-| 1:15–1:25 | README "Optional: extraction with Claude" section | "With an API key, Claude reads PDFs and flags description conflicts for review. The pass/fail rules on dates, amounts and ports stay deterministic and auditable." |
-| 1:25–1:28 | End card: repo name + "Built by Joan Duarte" | (silence or a one-line close) |
+| 0:00–0:08 | Demo page open, empty (`npx wrangler dev` or the deployed link) | "When a trading house sells a cargo under a letter of credit, the bank pays only if every document matches the credit. Many first presentations don't." |
+| 0:08–0:16 | Click **Load sample case**; the MT700 and 7 documents appear in the left column | "Here's a synthetic sample: lead/silver ore, Durban to Shanghai, CIF. The MT700 and seven shipping documents." |
+| 0:16–0:20 | Click **Check documents**; the red banner appears | "One click runs fourteen UCP 600 checks." |
+| 0:20–0:40 | Slow scroll through the 4 red cards, pausing on each | "Four discrepancies. Presented on day 25 of a 21-day window. The bill of lading discharges at Tianjin, not Shanghai. The invoice paraphrases the goods description. And insurance falls short of the 110% Article 28 requires. Each one comes with the article and the fix." |
+| 0:40–0:47 | Tick **Show passed checks**; green cards appear | "Passed checks are shown too. Anything it can't verify is marked 'not checked', never silently passed." |
+| 0:47–0:54 | Cut to a terminal: `python3 -m lc_checker examples/lead-silver-ore` (or play `docs/cli-demo.gif`) | "The same engine runs from the command line, so it can sit inside an ops workflow." |
+| 0:54–1:00 | Back to the red banner, or an end card: "lc-checker · Joan Duarte" | "Fix the documents before the bank sees them. Not after." |
 
-## Recording notes
+## Recording tips
 
-- Record in a dark terminal with `NO_COLOR` unset so the severities show in colour, at a font size of 16 pt or more.
-- Pre-recorded assets: `docs/cli-demo.gif` (CLI), `docs/demo.mp4` (web flow), `docs/web-report.png`. Regenerate with `uv run --with playwright python scripts/record_demo.py`.
-- Say "synthetic sample" once on camera. Every party in the case is fictional.
-- Don't claim it replaces the bank's examiner. Call it a pre-check.
+- Ready-made footage: `docs/demo.mp4` covers the web flow and `docs/cli-demo.gif` the terminal. Regenerate both with `uv run --with playwright python scripts/record_demo.py`.
+- Zoom the browser to 110–125% so the cards read on a phone.
+- Record the screen with no sound, then time the voice to the table above. Cut the pauses rather than speeding up the speech.
