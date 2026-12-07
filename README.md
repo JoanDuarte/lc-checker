@@ -11,7 +11,9 @@ under UCP 600 / ISBP 821, and it reviews the draft credit before you accept it.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JoanDuarte/lc-checker)
 
-[![The sample presentation: discrepant, 4 problems, and the cost of presenting as-is vs fixing first](docs/web-hero.png)](https://lc-checker.joanduarte.workers.dev)
+[![Demo: loading the sample case gives a discrepant verdict with 4 problems and the cost of presenting as-is vs fixing first](docs/demo.gif)](docs/demo.mp4)
+
+**[Watch the 1-minute demo](docs/demo.mp4)** (silent, captioned).
 
 **[Try the live demo](https://lc-checker.joanduarte.workers.dev)**: click "Load sample case", or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is off there.
 

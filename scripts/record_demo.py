@@ -1,4 +1,4 @@
-"""Record the demo: docs/demo.mp4, docs/cli-demo.gif, docs/web-report.png, docs/web-document.png, docs/web-draft.png, docs/cli-report.png.
+"""Record the screenshots and CLI demo: docs/cli-demo.gif, docs/web-report.png, docs/web-document.png, docs/web-draft.png, docs/cli-report.png.
 
 uv run --with playwright python scripts/record_demo.py   (uses the installed Google Chrome; needs ffmpeg)
 """
@@ -82,8 +82,7 @@ def main():
         concat = frames / "list.txt"
         concat.write_text("".join(f"file '{f}'\nduration {d}\n" for f, d in shots) + f"file '{shots[-1][0]}'\n")
 
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, record_video_dir=str(vids),
-                                  record_video_size={"width": 1280, "height": 800}, color_scheme="light")
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, color_scheme="light")
         page = ctx.new_page()
         page.goto(f"http://127.0.0.1:{PORT}/")
         page.wait_for_timeout(1500)
@@ -107,22 +106,15 @@ def main():
         page.wait_for_selector("text=Do not accept")
         page.wait_for_timeout(3000)
         page.screenshot(path=str(DOCS / "web-draft.png"), full_page=True)
-        for _ in range(10):
-            page.mouse.wheel(0, 200)
-            page.wait_for_timeout(400)
-        page.wait_for_timeout(1500)
-        video = page.video.path()
         ctx.close()
         browser.close()
     server.shutdown()
 
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                    "-movflags", "+faststart", str(DOCS / "demo.mp4")], check=True)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-vf",
                     "fps=10,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
                     str(DOCS / "cli-demo.gif")], check=True)
     shutil.rmtree(vids)
-    print("wrote", *(DOCS / n for n in ("demo.mp4", "cli-demo.gif", "web-report.png", "cli-report.png")))
+    print("wrote", *(DOCS / n for n in ("cli-demo.gif", "web-report.png", "web-document.png", "web-draft.png", "cli-report.png")))
 
 
 if __name__ == "__main__":

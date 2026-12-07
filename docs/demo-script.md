@@ -16,6 +16,6 @@ Open https://lc-checker.joanduarte.workers.dev (the live demo) at 1280×800, plu
 
 ## Recording tips
 
-- Ready-made footage: `docs/demo.mp4` covers the web flow (presentation, document view, draft review) and `docs/cli-demo.gif` the terminal. Regenerate both with `uv run --with playwright python scripts/record_demo.py`.
+- Ready-made footage: `docs/demo.mp4` is the 1-minute captioned web demo (`docs/demo.gif` is its presentation-check segment) and `docs/cli-demo.gif` the terminal. Regenerate the CLI GIF and the screenshots with `uv run --with playwright python scripts/record_demo.py`.
 - Zoom the browser to 110–125% so the cards read on a phone.
 - Record the screen with no sound, then time the voice to the table above. Cut the pauses rather than speeding up the speech.
