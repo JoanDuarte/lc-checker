@@ -68,9 +68,9 @@ A short screen recording is in [docs/demo.mp4](docs/demo.mp4). To regenerate all
 ## Optional: extraction with Claude
 
 ```sh
-pip install -e ".[claude]"
-export ANTHROPIC_API_KEY=...
-lc-checker examples/lead-silver-ore           # mode: "rules + Claude"; --no-llm forces rules only
+pip install -e ".[ai]"                        # Python 3.12+ (AI SDK for Python + pypdf)
+export AI_GATEWAY_API_KEY=...                 # Vercel AI Gateway; model: AI_GATEWAY_MODEL, default anthropic/claude-sonnet-5.5
+lc-checker examples/lead-silver-ore-pdf       # mode: "rules + AI (...)"; --no-llm forces rules only
 ```
 
 With a key set, Claude does two things only:

@@ -41,4 +41,4 @@ npx wrangler delete                                       # take the demo down
 
 - `compatibility_flags = ["python_workers", "disable_python_external_sdk"]`: the second flag uses the `workers` module built into the runtime, so plain `wrangler` works without `pywrangler` / `workers-py`. This is tested only in local `wrangler dev`. If production rejects the flag, the documented route is `pywrangler` (`uv tool run --from workers-py pywrangler deploy`), but that's untested here: it vendors packages from `pyproject.toml` into `src/vendor` and may need the layout adjusted.
 - The demo is public and has no auth. Requests are capped at 2 MB in `worker/entry.py`. Don't paste real client documents into it.
-- To enable Claude on the hosted demo you would need the `anthropic` package in the Worker plus `npx wrangler secret put ANTHROPIC_API_KEY`. That path is not set up or tested; the hosted demo stays rules-only.
+- To enable AI extraction on the hosted demo you would need the `ai` package in the Worker plus `npx wrangler secret put AI_GATEWAY_API_KEY`. That path is not set up or tested; the hosted demo stays rules-only.

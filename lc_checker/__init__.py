@@ -68,12 +68,13 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
     report = {
         "lc": {k: str(lc[k]) for k in ("lc_number", "beneficiary", "applicant", "currency", "amount",
                                        "expiry_date", "latest_shipment", "port_of_loading", "port_of_discharge")},
-        "documents": [{"name": d["name"], "kind": d["kind"]} for d in docs],
+        "documents": [{"name": d["name"], "kind": d["kind"], **({"provenance": d["provenance"]} if d.get("provenance") else {})}
+                      for d in docs],
         "findings": finding_dicts,
         "cost": cost,
         "counts": counts,
         "verdict": verdict,
-        "mode": "rules + Claude" if use_llm else "rules only",
+        "mode": f"rules + AI ({llm.MODEL})" if use_llm else "rules only",
         "notes": notes,
     }
     if amend:

@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 dependencies = []  # rules engine, CLI and web demo are stdlib only
 
 [project.optional-dependencies]
-claude = ["anthropic>=2.17"]              # PDF / free-text extraction and Art. 14(e) description review
+ai = ["ai>=0.10; python_version>='3.12'", "pypdf"]   # via Vercel AI Gateway (AI_GATEWAY_API_KEY): PDF / free-text extraction and Art. 14(e) description review
 demo = ["playwright"]                 # scripts/record_demo.py (screenshots + video)
 
 [project.scripts]

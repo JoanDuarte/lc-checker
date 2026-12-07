@@ -1,97 +1,135 @@
-"""Optional Claude helpers. Used only when ANTHROPIC_API_KEY is set.
+"""Optional AI helpers through Vercel AI Gateway (AI SDK for Python). Used only when AI_GATEWAY_API_KEY is set.
 
-The LLM never decides a date, amount or port check: it only (1) fills the same
-field dict as parse.py for PDFs / free text, and (2) flags goods descriptions on
-non-invoice documents that conflict with 45A (UCP 600 Art. 14(e)), as "review".
+The model never decides a date, amount or port check. It only:
+  1. extracts the same fields as parse.py from PDFs / free text, and for every field returns the exact
+     quote and page it read it from, so each value can be traced and checked against the PDF's text layer;
+  2. flags goods descriptions on non-invoice documents that conflict with 45A (UCP 600 Art. 14(e)), as "review".
 """
-import base64
-import json
+import asyncio
 import os
+import re
 
 from .parse import FIELD_LABELS, doc_kind, normalize_fields
 from .rules import Finding, REVIEW, name
 
-MODEL = os.environ.get("LC_CHECKER_MODEL", "claude-opus-5-5")
-KINDS = ["commercial_invoice", "bill_of_lading", "certificate_of_quality", "certificate_of_weight",
-         "packing_list", "insurance", "cover_letter"]
+MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
+KINDS = ("commercial_invoice", "bill_of_lading", "certificate_of_quality", "certificate_of_weight",
+         "packing_list", "insurance", "cover_letter")
 
 
 def available():
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not os.environ.get("AI_GATEWAY_API_KEY"):
         return False
     try:
-        import anthropic  # noqa: F401
+        import ai  # noqa: F401
         return True
     except ImportError:
         return False
 
 
-def _client():
-    import anthropic
-    return anthropic.Anthropic()
+def _ask(parts, schema):
+    """One structured request through AI Gateway. parts: strings and ("application/pdf", bytes);
+    schema: "extraction" or "conflicts". Returns a dict.
+
+    Tests replace this function, so nothing else in the package needs the network, `ai` or pydantic.
+    """
+    import ai
+    output_type = dict(zip(("extraction", "conflicts"), _models()))[schema]
+
+    async def run():
+        content = [ai.file_part(p[1], media_type=p[0]) if isinstance(p, tuple) else p for p in parts]
+        async with ai.stream(ai.get_model(MODEL), [ai.user_message(*content)], output_type=output_type) as stream:
+            async for _ in stream:
+                pass
+        return stream.output
+
+    return asyncio.run(run()).model_dump()
 
 
-def _ask(content, schema, client=None):
-    client = client or _client()
-    resp = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-        messages=[{"role": "user", "content": content}],
-    )
-    if resp.stop_reason == "refusal":
-        raise RuntimeError("Claude declined the request")
-    return json.loads(next(b.text for b in resp.content if b.type == "text"))
+def _models():
+    """Pydantic output types, built lazily so rules-only installs never import pydantic."""
+    from typing import Literal, Optional
+    from pydantic import BaseModel, Field, create_model
 
+    class Cited(BaseModel):
+        value: Optional[str] = Field(description="The value exactly as written on the document, or null if absent.")
+        quote: Optional[str] = Field(description="The shortest verbatim span of the document that shows the value (copy it character for character), or null.")
+        page: Optional[int] = Field(description="1-based page number of the quote, or null.")
 
-def _nullable_str():
-    return {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    extraction = create_model("Extraction", kind=(Literal[KINDS], ...), **{f: (Cited, ...) for f in FIELD_LABELS})
 
+    class Conflict(BaseModel):
+        document: str
+        reason: str
+        fix: str
 
-EXTRACT_SCHEMA = {
-    "type": "object",
-    "properties": {"kind": {"type": "string", "enum": KINDS}, **{f: _nullable_str() for f in FIELD_LABELS}},
-    "required": ["kind", *FIELD_LABELS],
-    "additionalProperties": False,
-}
+    class Conflicts(BaseModel):
+        conflicts: list[Conflict]
+
+    return extraction, Conflicts
+
 
 EXTRACT_PROMPT = """You extract fields from a trade document presented under a letter of credit.
-Return the document kind and every field below exactly as written on the document, or null if absent.
-Dates as YYYY-MM-DD. Numbers without currency symbols. containers: comma-separated container numbers.
+Return the document kind and, for every field below, the value exactly as written on the document, the verbatim
+quote it comes from and its page; use null for all three when the field is absent. Never guess or compute a value.
+Dates as written. Numbers as written, with their units. containers / seals: every number, comma-separated.
 originals: how many originals this document says were issued (e.g. "3" for a full set 3/3).
 Fields: {fields}"""
 
 
-def extract(text=None, pdf_bytes=None, client=None):
-    """Document text or PDF bytes -> field dict in the same shape as parse.parse_document."""
-    content = []
-    if pdf_bytes:
-        content.append({"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
-                                                       "data": base64.b64encode(pdf_bytes).decode()}})
+def text_layer(pdf_bytes):
+    """Text embedded in the PDF (empty for a scan). Used to verify the model's quotes."""
+    try:
+        import io
+        from pypdf import PdfReader
+        return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf_bytes)).pages)
+    except Exception:  # pypdf missing or unreadable file: nothing to verify against
+        return ""
+
+
+def squash(s):
+    return re.sub(r"[^A-Z0-9]", "", (s or "").upper())
+
+
+def verify(value, quote, layer):
+    """'verified' when the quote is in the document's own text and contains the value; else why not."""
+    if value in (None, ""):
+        return "absent"
+    if not squash(layer):
+        return "no text layer"
+    if not quote or squash(quote) not in squash(layer):
+        return "quote not found"
+    digits = re.sub(r"\D", "", value)
+    if squash(value) in squash(quote) or (digits and digits in re.sub(r"\D", "", quote)):
+        return "verified"
+    return "value not in quote"
+
+
+def extract(text=None, pdf_bytes=None):
+    """Document text or PDF bytes -> field dict shaped like parse.parse_document, plus per-field provenance."""
+    parts = [("application/pdf", pdf_bytes)] if pdf_bytes else []
     if text:
-        content.append({"type": "text", "text": "Document:\n" + text})
-    content.append({"type": "text", "text": EXTRACT_PROMPT.format(fields=", ".join(FIELD_LABELS))})
-    raw = _ask(content, EXTRACT_SCHEMA, client)
-    doc = normalize_fields({k: v for k, v in raw.items() if v not in (None, "")})
-    doc["raw"] = text or ""
-    doc["kind"] = doc.get("kind") or (text and doc_kind(text))
+        parts.append("Document:\n" + text)
+    parts.append(EXTRACT_PROMPT.format(fields=", ".join(FIELD_LABELS)))
+    raw = _ask(parts, "extraction")
+    layer = text if text else text_layer(pdf_bytes)
+    doc, provenance = {}, {}
+    for f in FIELD_LABELS:
+        cell = raw.get(f) or {}
+        value = cell.get("value")
+        if value in (None, ""):
+            continue
+        doc[f] = value
+        provenance[f] = {"value": value, "quote": cell.get("quote"), "page": cell.get("page"),
+                         "status": verify(value, cell.get("quote"), layer)}
+    doc = normalize_fields(doc)
+    doc["kind"] = raw.get("kind") or (text and doc_kind(text))
+    doc["raw"] = layer or ""
+    doc["provenance"] = provenance
     return doc
 
 
-DESC_SCHEMA = {
-    "type": "object",
-    "properties": {"conflicts": {"type": "array", "items": {
-        "type": "object",
-        "properties": {"document": {"type": "string"}, "reason": {"type": "string"}, "fix": {"type": "string"}},
-        "required": ["document", "reason", "fix"], "additionalProperties": False}}},
-    "required": ["conflicts"],
-    "additionalProperties": False,
-}
-
-
-def compare_descriptions(lc, docs, client=None):
+def compare_descriptions(lc, docs):
     """UCP 600 Art. 14(e): non-invoice documents may describe goods in general terms, but must not conflict."""
     others = {name(d["kind"]): d["description"] for d in docs
               if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")}
@@ -101,8 +139,8 @@ def compare_descriptions(lc, docs, client=None):
         "A documentary credit (field 45A) describes the goods as:\n" + lc["goods"] +
         "\n\nUnder UCP 600 Art. 14(e) these other documents may use general terms but must not conflict "
         "(different commodity, grade, origin, packing). List only real conflicts, not mere generality.\n" +
-        json.dumps(others, indent=1)
+        "\n".join(f"{k}: {v}" for k, v in others.items())
     )
-    out = _ask([{"type": "text", "text": prompt}], DESC_SCHEMA, client)
-    return [Finding("description_conflict", REVIEW, c["document"], "UCP 600 Art. 14(e) (LLM review)", c["reason"], c["fix"])
+    out = _ask([prompt], "conflicts")
+    return [Finding("description_conflict", REVIEW, c["document"], "UCP 600 Art. 14(e) (AI review)", c["reason"], c["fix"])
             for c in out["conflicts"]]

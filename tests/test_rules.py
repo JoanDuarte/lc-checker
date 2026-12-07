@@ -177,10 +177,10 @@ class LLMPath(unittest.TestCase):
 
     def test_pdf_extraction_feeds_rules(self):
         lc, docs = corrected()
-        bl_fields = {k: None for k in llm.FIELD_LABELS}
-        bl_fields.update(kind="bill_of_lading", on_board_date="2026-11-05", port_of_loading="Durban",
-                         port_of_discharge="Shanghai", originals="3", freight="PREPAID",
-                         consignee="TO ORDER OF ZETA FICTIONAL BANK")
+        values = dict(on_board_date="2026-11-05", port_of_loading="Durban", port_of_discharge="Shanghai",
+                      originals="3", freight="PREPAID", consignee="TO ORDER OF ZETA FICTIONAL BANK")
+        bl_fields = {k: {"value": None, "quote": None, "page": None} for k in llm.FIELD_LABELS}
+        bl_fields.update({k: {"value": v, "quote": f"{k}: {v}", "page": 1} for k, v in values.items()}, kind="bill_of_lading")
         del docs["02_bill_of_lading.txt"]
         with mock.patch.object(llm, "_ask", side_effect=[bl_fields, {"conflicts": []}]):
             r = check(lc, list(docs.items()) + [("bl.pdf", b"%PDF-1.4 fake")], use_llm=True)
