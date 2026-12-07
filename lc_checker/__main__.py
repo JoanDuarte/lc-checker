@@ -15,6 +15,10 @@ COLORS = {"discrepancy": "31", "review": "33", "not_checked": "90", "ok": "32"}
 LABEL = {"discrepancy": "DISCREPANCY", "review": "REVIEW", "not_checked": "NOT CHECKED", "ok": "OK"}
 
 
+def plural(n, word):
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def paint(text, code, on):
     return f"\033[{code}m{text}\033[0m" if on else text
 
@@ -38,15 +42,33 @@ def render(report, color=True, show_ok=False):
         out.append(f"   {f['found']}")
         if f["fix"]:
             out.append(paint(f"   Fix: {f['fix']}", "36", color))
+        if f.get("remedy"):
+            r = f["remedy"]
+            out.append(paint(f"   Action: {r['action']} · {r['who']} · ~{plural(r['days'], 'day')}" + (f" · USD {r['cost']:,.0f}" if r["cost"] else ""), "90", color))
         out.append("")
     c = report["counts"]
     out.append(paint(f"Verdict: {report['verdict']}", {"DISCREPANT": "31", "REVIEW": "33", "COMPLIANT": "32"}[report["verdict"]] + ";1", color)
                + f"  {c['discrepancy']} discrepancies, {c['review']} to review, {c['not_checked']} not checked, {c['ok']} checks passed")
+    out += render_cost(report)
     for note in report["notes"]:
         out.append(paint(f"Note: {note}", "90", color))
     if report.get("amendments"):
         out += render_amendments(report["amendments"], color)
     return "\n".join(out)
+
+
+def render_cost(report):
+    c, ccy = report.get("cost"), report["lc"]["currency"]
+    if not c or not c.get("as_is"):
+        return []
+    a, f = c["as_is"], c["fix_first"]
+    out = ["", f"Cost of presenting as is: ~{ccy} {a['total']:,.0f} (fee {a['fees']:,.0f} + {a['days_late']} days of funding {a['funding']:,.0f}), "
+               f"{plural(a['discrepancies'], 'discrepancy').replace('ys', 'ies')} for the buyer to waive.",
+           f"Fix first, then present: ~{ccy} {f['total']:,.0f} ({f['days_late']} days), {plural(f['still_discrepant'], 'discrepancy').replace('ys', 'ies')} left.",
+           f"Market exposure if the buyer refuses: {ccy} {c['exposure_per_pct']:,.0f} per 1% price fall on {ccy} {c['payable']:,.2f}.",
+           f"Last day for presentation: {c['last_day']}" + (f"; planned {c['planned_presentation']}." if c.get("planned_presentation") else "."),
+           "Assumptions (override with --costs FILE.json): " + ", ".join(f"{k} {v}" for k, v in c["assumptions"].items()) + "."]
+    return out
 
 
 STATUS_COLOR = {"accepted": "32", "pending": "33", "rejected": "90"}
@@ -127,6 +149,7 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--all", action="store_true", help="also list checks that passed")
     ap.add_argument("--no-llm", action="store_true", help="rules only, even if AI_GATEWAY_API_KEY is set")
+    ap.add_argument("--costs", metavar="FILE.json", help="override cost assumptions (fees, cost_of_funds, waiver_days...)")
     ap.add_argument("--amend", nargs="+", metavar="MT707", help="MT707 amendment files, or a folder of them (applied in 26E order)")
     a = ap.parse_args(argv)
 
@@ -144,7 +167,8 @@ def main(argv=None):
     if a.amend:
         mt707 = [q for p in map(Path, a.amend) for q in (sorted(p.glob("*.txt")) if p.is_dir() else [p])]
         amendments = [q.read_text() for q in mt707]
-    report = check(lc_text, files, use_llm=False if a.no_llm else None, amendments=amendments)
+    costs = json.loads(Path(a.costs).read_text()) if a.costs else None
+    report = check(lc_text, files, use_llm=False if a.no_llm else None, amendments=amendments, costs=costs)
     if a.json:
         print(json.dumps(report, indent=2))
     else:

@@ -43,8 +43,12 @@ def summary(findings):
     return counts, verdict
 
 
-def check(lc_text, files, use_llm=None, amendments=None):
-    """files: list of (filename, str | bytes); amendments: MT707 texts. Returns a JSON-serialisable report."""
+def check(lc_text, files, use_llm=None, amendments=None, costs=None):
+    """files: list of (filename, str | bytes); amendments: MT707 texts; costs: overrides for remedy.DEFAULT_COSTS.
+    Returns a JSON-serialisable report."""
+    from .parse import mt700_tags
+    from .remedy import estimate
+    from .review import discrepancy_fee
     use_llm = llm.available() if use_llm is None else use_llm
     amend = None
     original_text = lc_text
@@ -58,11 +62,15 @@ def check(lc_text, files, use_llm=None, amendments=None):
     if not use_llm:
         notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set AI_GATEWAY_API_KEY to enable.")
     counts, verdict = summary(findings)
+    finding_dicts = [f.to_dict() for f in findings]
+    fee = discrepancy_fee(mt700_tags(lc_text))
+    cost = estimate(lc, docs, finding_dicts, fee[1] if fee else None, costs)
     report = {
         "lc": {k: str(lc[k]) for k in ("lc_number", "beneficiary", "applicant", "currency", "amount",
                                        "expiry_date", "latest_shipment", "port_of_loading", "port_of_discharge")},
         "documents": [{"name": d["name"], "kind": d["kind"]} for d in docs],
-        "findings": [f.to_dict() for f in findings],
+        "findings": finding_dicts,
+        "cost": cost,
         "counts": counts,
         "verdict": verdict,
         "mode": "rules + Claude" if use_llm else "rules only",
