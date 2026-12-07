@@ -1,0 +1,146 @@
+"""Hostile and malformed input: every fix from the attack pass on the public demo has a test here."""
+import asyncio
+import json
+import re
+import subprocess
+import sys
+import time
+import types
+import unittest
+from pathlib import Path
+
+from lc_checker.api import handle, loads, sample
+from lc_checker.parse import mt700_tags
+
+ROOT = Path(__file__).resolve().parent.parent
+S = sample()
+LC, DOCS = S["lc"]["content"], S["docs"]
+
+
+def tag(text, t, value):
+    return re.sub(rf"(?m)^(:{t}:).*$", lambda m: m.group(1) + value, text, count=1)
+
+
+def check(lc=LC, docs=DOCS, **kw):
+    return handle("/api/check", {"lc": lc, "docs": docs, **kw}, use_llm=False)
+
+
+class Hardening(unittest.TestCase):
+    def test_impossible_document_date_is_a_discrepancy_not_a_crash(self):
+        for bad in ("2026-02-31", "31 Feb 2026", "0000-01-01", "12 Okt 2026"):
+            docs = [dict(d, content=re.sub(r"(?m)^(Shipped on board date:).*$", r"\1 " + bad, d["content"])) for d in DOCS]
+            out = check(docs=docs)
+            hit = [f for f in out["findings"] if f["rule"] == "impossible_date"]
+            self.assertEqual(len(hit), 1, bad)
+            self.assertEqual((hit[0]["severity"], hit[0]["document"]), ("discrepancy", "Bill of lading"))
+
+    def test_huge_numbers_stay_valid_json(self):
+        docs = [dict(d, content=re.sub(r"(?mi)^((?:amount payable|gross weight \(kg\)|originals|bags)[^:]*:).*$",
+                                       r"\1 " + "9" * 400, d["content"])) for d in DOCS]
+        json.dumps(check(docs=docs), default=str, allow_nan=False)  # Infinity would break JSON.parse in the page
+
+    def test_malformed_mt700_fields_give_a_clear_error(self):
+        cases = {("31D", "310230LONDON"): "bad SWIFT date", ("31D", ""): "bad SWIFT date", ("44C", "000000"): "bad SWIFT date",
+                 ("32B", "USD" + "9" * 400 + ","): "bad 32B amount", ("39A", "-5/-5"): "bad 39A", ("39A", "999/999"): "bad 39A",
+                 ("39A", "abc"): "bad 39A"}
+        for (t, v), msg in cases.items():
+            with self.assertRaisesRegex(ValueError, msg):
+                check(lc=tag(LC, t, v))
+        with self.assertRaisesRegex(ValueError, "32B appear more than once"):
+            check(lc=LC + "\n:32B:USD1,00\n")
+
+    def test_empty_port_in_credit_or_amendment(self):
+        check(lc=tag(LC, "44F", ""))
+        amends = [a["content"] for a in S["amendments"]]
+        check(amendments=[tag(amends[0], "44F", "")] + amends[1:])
+
+    def test_wrong_json_types_are_rejected_by_name(self):
+        for req, msg in [({"lc": 5, "docs": []}, "lc must be text"), ({"lc": LC, "docs": "x"}, "docs must be a list"),
+                         ({"lc": LC, "docs": [1]}, "each document"), ({"lc": LC, "docs": [{"content": "x"}]}, "document name"),
+                         ({"lc": LC, "docs": [{"name": "a.txt", "base64": "!!"}]}, "base64 is not valid"),
+                         ({"lc": LC, "docs": [], "amendments": "x"}, "amendments must be a list"), ([], "JSON object")]:
+            with self.assertRaisesRegex(ValueError, msg):
+                handle("/api/check", req)
+        with self.assertRaisesRegex(ValueError, "draft must be text"):
+            handle("/api/review", {"draft": None})
+
+    def test_deep_json_is_refused_before_parsing(self):
+        # 10,000 nested '[' killed the Pyodide isolate in production (Cloudflare 1101)
+        for text in ("[" * 10000, "[[]" * 100000, '{"a":' * 50):
+            with self.assertRaisesRegex(ValueError, "nested too deeply"):
+                loads(text)
+        self.assertEqual(loads('{"lc": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[\\"[[[["}')["lc"][:3], "[[[")  # brackets in strings don't count
+        loads(json.dumps({"lc": LC, "docs": DOCS}))
+
+    def test_many_short_lines_are_linear(self):
+        # += on the tag value was quadratic: 680k lines took 20 s of Worker CPU
+        t = time.time()
+        tags = mt700_tags(LC + "\n" + "A\n" * 400_000)
+        self.assertLess(time.time() - t, 2)
+        self.assertEqual(tags["20"], "LC-SAMPLE-260914")
+
+    def test_static_assets_send_security_headers(self):
+        subprocess.run([sys.executable, "scripts/build_worker.py"], cwd=ROOT, check=True, capture_output=True)
+        headers = (ROOT / "dist" / "site" / "_headers").read_text()
+        for h in ("frame-ancestors 'none'", "default-src 'self'", "X-Content-Type-Options: nosniff"):
+            self.assertIn(h, headers)
+
+
+class WorkerEntry(unittest.TestCase):
+    """worker/entry.py with a stand-in for the Workers runtime module."""
+
+    @classmethod
+    def setUpClass(cls):
+        class Response:
+            def __init__(self, body, status=200, headers=None):
+                self.body, self.status, self.headers = json.loads(body), status, headers
+        sys.modules["workers"] = types.SimpleNamespace(Response=Response, WorkerEntrypoint=object)
+        sys.path.insert(0, str(ROOT / "worker"))
+        import entry
+        cls.entry = entry
+
+    def post(self, body, path="/api/check", length=None):
+        req = types.SimpleNamespace(url="https://x.dev" + path, method="POST",
+                                    headers={"Content-Length": str(len(body) if length is None else length)})
+
+        async def text():
+            return body
+        req.text = text
+        return asyncio.run(self.entry.Default().fetch(req))
+
+    def test_errors_never_show_internals(self):
+        r = self.post("[" * 10000)
+        self.assertEqual((r.status, r.body["error"]), (400, "request JSON is nested too deeply"))
+        self.assertEqual(self.post("x", length=3 * 1024 * 1024).status, 413)
+        self.assertEqual(self.post("x" * (2 * 1024 * 1024 + 1), length=0).status, 413)
+        r = self.post(json.dumps({"lc": 5, "docs": []}))
+        self.assertEqual((r.status, r.body["error"]), (400, "lc must be text"))
+        orig = self.entry.handle
+        self.entry.handle = lambda *a, **k: 1 / 0  # a bug inside the engine
+        try:
+            r = self.post(json.dumps({"lc": LC, "docs": []}))
+        finally:
+            self.entry.handle = orig
+        self.assertEqual(r.status, 500)
+        self.assertNotIn("ZeroDivision", r.body["error"])
+        self.assertIn("frame-ancestors 'none'", r.headers["Content-Security-Policy"])
+        self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS})).body["verdict"], "DISCREPANT")
+
+
+class McpGarbage(unittest.TestCase):
+    def test_bad_lines_do_not_kill_the_server(self):
+        lines = ['{"jsonrpc":"2.0","id":1,"method":"tools/call","params":"str"}', "[1,2]", "null", "[" * 100000,
+                 '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"review_lc_draft","arguments":[1]}}',
+                 '{"jsonrpc":"2.0","id":3,"method":"ping"}']
+        out = subprocess.run([sys.executable, "-m", "lc_checker.mcp"], input="\n".join(lines) + "\n", capture_output=True,
+                             text=True, cwd=ROOT, timeout=30)
+        replies = [json.loads(l) for l in out.stdout.splitlines()]
+        self.assertEqual(len(replies), 6, out.stderr)
+        self.assertEqual(replies[0]["error"]["code"], -32602)
+        self.assertTrue(replies[4]["result"]["isError"])
+        self.assertEqual(replies[-1], {"jsonrpc": "2.0", "id": 3, "result": {}})
+
+
+if __name__ == "__main__":
+    unittest.main()

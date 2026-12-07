@@ -3,6 +3,7 @@
 The rules in rules.py read only these dicts, so a field can come from this
 deterministic parser or from the optional LLM extractor (llm.py).
 """
+import math
 import re
 from datetime import date
 
@@ -11,7 +12,10 @@ from datetime import date
 def parse_swift_date(s):
     """YYMMDD -> date (SWIFT uses 2-digit years)."""
     s = s.strip()[:6]
-    return date(2000 + int(s[:2]), int(s[2:4]), int(s[4:6]))
+    try:
+        return date(2000 + int(s[:2]), int(s[2:4]), int(s[4:6]))
+    except ValueError:
+        raise ValueError(f"bad SWIFT date {s!r}: expected a real date as YYMMDD") from None
 
 
 def parse_swift_amount(s):
@@ -19,7 +23,10 @@ def parse_swift_amount(s):
     m = re.match(r"\s*([A-Z]{3})\s*([\d.,]+)", s)
     if not m:
         raise ValueError(f"bad 32B amount: {s!r}")
-    return m.group(1), float(m.group(2).replace(",", "."))
+    amount = float(m.group(2).replace(",", "."))
+    if not math.isfinite(amount):
+        raise ValueError(f"bad 32B amount: {s[:40]!r}...")
+    return m.group(1), amount
 
 
 def mt700_tags(text):
@@ -29,10 +36,10 @@ def mt700_tags(text):
         m = re.match(r"^:(\d{2}[A-Z]?):(.*)$", line.strip())
         if m:
             cur = m.group(1)
-            tags[cur] = m.group(2).strip()
+            tags[cur] = [m.group(2).strip()]
         elif cur and line.strip():
-            tags[cur] += "\n" + line.strip()
-    return tags
+            tags[cur].append(line.strip())  # a list, not +=: a 2 MB tag of short lines was quadratic (20 s of Worker CPU)
+    return {tag: "\n".join(lines) for tag, lines in tags.items()}
 
 
 def split_items(block):
@@ -91,12 +98,18 @@ def parse_mt700(text):
     missing = [tag for tag in ("20", "31D", "32B", "45A", "46A") if tag not in t]
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
+    seen = re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):", text)
+    dups = sorted({tag for tag in seen if seen.count(tag) > 1})
+    if dups:  # mt700_tags keeps the last one; the bank might read the first
+        raise ValueError(f"not a readable MT700: field(s) {', '.join(dups)} appear more than once")
     currency, amount = parse_swift_amount(t["32B"])
     tol = (0.0, 0.0)
     if "39A" in t:
-        plus, minus = t["39A"].split("/")
-        tol = (float(plus) / 100, float(minus) / 100)
-    expiry = t["31D"].split()
+        m = re.fullmatch(r"\s*(\d{1,2})\s*/\s*(\d{1,2})\s*", t["39A"])  # SWIFT 39A is n2/n2
+        if not m:
+            raise ValueError(f"bad 39A tolerance {t['39A']!r}: expected plus/minus percent, e.g. 10/10")
+        tol = (float(m.group(1)) / 100, float(m.group(2)) / 100)
+    expiry = t["31D"].split() or [""]
     required = {}
     for item in split_items(t.get("46A", "")):
         kind = classify(item)
@@ -191,20 +204,27 @@ def parse_number(s):
     if s is None:
         return None
     m = re.search(r"-?[\d,]*\.?\d+", s.replace(" ", ""))
-    return float(m.group(0).replace(",", "")) if m else None
+    x = float(m.group(0).replace(",", "")) if m else None
+    return x if x is None or math.isfinite(x) else None  # '999...9' overflows to inf
+
+
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 
 def parse_date(s):
+    """'2026-10-22' or '22 Oct 2026' -> date; None if no date; ValueError for an impossible one (31 Feb, year 0)."""
     if not s:
         return None
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
-    if m:
-        return date(*map(int, m.groups()))
-    m = re.search(r"(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})", s)
-    if m:
-        months = "jan feb mar apr may jun jul aug sep oct nov dec".split()
-        return date(int(m.group(3)), months.index(m.group(2).lower()) + 1, int(m.group(1)))
-    return None
+    n = re.search(r"(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{4})", s)
+    if not (m or n):
+        return None
+    try:
+        if m:
+            return date(*map(int, m.groups()))
+        return date(int(n.group(3)), MONTHS.index(n.group(2).lower()) + 1, int(n.group(1)))
+    except ValueError:
+        raise ValueError(f"impossible date {s.strip()[:40]!r}") from None
 
 
 def parse_document(text, name=""):
@@ -231,7 +251,11 @@ def normalize_fields(doc):
             doc[f] = parse_number(doc[f])
     for f in DATE_FIELDS:
         if isinstance(doc.get(f), str):
-            doc[f] = parse_date(doc[f])
+            try:
+                doc[f] = parse_date(doc[f])
+            except ValueError:  # a date no calendar has: the rules report it (rules.impossible_dates)
+                doc.setdefault("bad_dates", {})[f] = doc[f]
+                doc[f] = None
     if isinstance(doc.get("containers"), str):
         doc["containers"] = sorted(set(re.findall(r"[A-Z]{4}\d{7}", doc["containers"].upper())))
     if isinstance(doc.get("seals"), str):

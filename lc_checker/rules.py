@@ -136,10 +136,10 @@ def ports(lc, docs):
     for d in docs:
         for field, lc_field, ref in (("port_of_loading", "port_of_loading", "44E"), ("port_of_discharge", "port_of_discharge", "44F")):
             val = d.get(field)
-            if not val:
+            want = norm(lc[lc_field]).replace("PORT OF ", "").split(",")[0].split()[:1]  # e.g. ["DURBAN"]; [] if 44E/44F is empty
+            if not val or not want:
                 continue
-            want = norm(lc[lc_field]).replace("PORT OF ", "").split(",")[0].split()[0]  # e.g. "DURBAN"
-            if want not in norm(val):
+            if want[0] not in norm(val):
                 out.append(Finding("ports", DISCREPANCY, name(d["kind"]), f"UCP 600 Art. 20(a)(iii); {ref}",
                                    f"{field.replace('_', ' ').capitalize()} shows \"{val}\"; the credit says \"{lc[lc_field]}\".",
                                    f"Have the issuer correct the {field.replace('_', ' ')} to {lc[lc_field]}."))
@@ -433,7 +433,14 @@ def insurance(lc, docs):
     return out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement comply.")]
 
 
-RULES = [required_documents, originals, expiry, presentation_period, latest_shipment, ports, transhipment,
+def impossible_dates(lc, docs):
+    """A date that no calendar has (31 Feb, month 13, year 0) is not a date the bank can accept."""
+    return [Finding("impossible_date", DISCREPANCY, name(d.get("kind")), "UCP 600 Art. 14(d); ISBP 821 section A (dates)",
+                    f"{field.replace('_', ' ').capitalize()} \"{raw}\" is not a real date.", "Re-issue the document with a valid date.")
+            for d in docs for field, raw in (d.get("bad_dates") or {}).items()]
+
+
+RULES = [impossible_dates, required_documents, originals, expiry, presentation_period, latest_shipment, ports, transhipment,
          invoice_basics, amount, quantity, invoice_description, data_consistency, bill_of_lading, insurance,
          credit_number, invoice_references, notify_party, on_board_and_charter, concentrate_math]
 

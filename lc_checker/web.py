@@ -5,7 +5,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .api import handle, sample
+from .api import handle, loads, sample
 
 STATIC = Path(__file__).resolve().parent / "static"
 MAX_BODY = 20 * 1024 * 1024
@@ -35,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
         if size > MAX_BODY:
             return self.send(413, {"error": "upload too large"})
         try:
-            return self.send(200, handle(self.path, json.loads(self.rfile.read(size))))
+            return self.send(200, handle(self.path, loads(self.rfile.read(size).decode())))
         except KeyError as e:
             if e.args == (self.path,):
                 return self.send(404, {"error": "not found"})

@@ -54,7 +54,7 @@ export function Presentation() {
               {[["Documents presented after the window", "48 · Art. 14(c)"], ["Ports that don't match the credit", "44F · Art. 20"],
                 ["Invoice wording off from 45A", "45A · Art. 18(c)"], ["Insurance under 110% of CIF", "Art. 28(f)(ii)"],
                 ["Amendments not yet accepted", "MT707 · Art. 10"]].map(([a, b]) => (
-                <TableRow key={a}><TableCell>{a}</TableCell><TableCell><Code>{b}</Code></TableCell></TableRow>
+                <TableRow key={a}><TableCell className="whitespace-normal">{a}</TableCell><TableCell><Code>{b}</Code></TableCell></TableRow>
               ))}
             </TableBody>
           </Table>

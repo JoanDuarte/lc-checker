@@ -36,9 +36,13 @@ TOOLS = [
 
 def respond(msg):
     """One JSON-RPC request -> response dict (None for notifications)."""
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request: expected a JSON object"}}
     method, mid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
     if mid is None:
         return None
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "params must be an object"}}
     if method == "initialize":
         result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
                   "serverInfo": {"name": "lc-checker", "version": "0.1.0"}}
@@ -51,7 +55,10 @@ def respond(msg):
         if not tool:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool {params.get('name')}"}}
         try:
-            out = tool["run"](params.get("arguments") or {})
+            args = params.get("arguments") or {}
+            if not isinstance(args, dict):
+                raise ValueError("arguments must be an object")
+            out = tool["run"](args)
             result = {"content": [{"type": "text", "text": json.dumps(out, default=str)}], "isError": False}
         except Exception as e:  # bad input: tell the model, keep the server up
             result = {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
@@ -66,8 +73,10 @@ def main():
             continue
         try:
             reply = respond(json.loads(line))
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # JSONDecodeError, or '[' nested past the recursion limit
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+        except Exception as e:  # never let one bad line take the server down
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": f"internal error: {type(e).__name__}"}}
         if reply:
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()

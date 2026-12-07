@@ -1,16 +1,30 @@
 """Cloudflare Python Worker: POST /api/check and /api/review run the rules engine. The UI and
-/api/sample are static assets built by scripts/build_worker.py (see wrangler.toml)."""
+/api/sample are static assets built by scripts/build_worker.py (see wrangler.toml); their headers are in _headers."""
 import json
+import traceback
 
 from workers import Response, WorkerEntrypoint
 
-from lc_checker.api import handle
+from lc_checker.api import handle, loads
 
 MAX_BODY = 2 * 1024 * 1024
+HEADERS = {
+    "Content-Type": "application/json",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cache-Control": "no-store",
+}
 
 
 def reply(body, status=200):
-    return Response(json.dumps(body, default=str), status=status, headers={"Content-Type": "application/json"})
+    return Response(json.dumps(body, default=str), status=status, headers=HEADERS)
+
+
+def demo_notes(notes):
+    # rules only on the public demo: no gateway key, so PDFs come back as "skipped" notes
+    return [n.split(": PDF skipped")[0] + ": PDF skipped. AI extraction is off on the public demo: upload the .txt "
+            "version, or run lc-checker locally with AI_GATEWAY_API_KEY." if ": PDF skipped" in n else
+            n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in notes]
 
 
 class Default(WorkerEntrypoint):
@@ -18,16 +32,18 @@ class Default(WorkerEntrypoint):
         path = "/" + request.url.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]
         if request.method != "POST" or path not in ("/api/check", "/api/review"):
             return reply({"error": "not found"}, 404)
+        if int(request.headers.get("Content-Length") or 0) > MAX_BODY:  # refuse before reading it into memory
+            return reply({"error": "upload too large (2 MB max)"}, 413)
         text = await request.text()
-        if len(text) > MAX_BODY:
-            return reply({"error": "upload too large"}, 413)
+        if len(text.encode()) > MAX_BODY:  # chunked bodies have no Content-Length
+            return reply({"error": "upload too large (2 MB max)"}, 413)
         try:
-            # rules only on the public demo: no gateway key, so PDFs come back as "skipped" notes
-            out = handle(path, json.loads(text), use_llm=False)
-            if "notes" in out:
-                out["notes"] = [n.split(": PDF skipped")[0] + ": PDF skipped. AI extraction is off on the public demo: upload the .txt "
-                                "version, or run lc-checker locally with AI_GATEWAY_API_KEY." if ": PDF skipped" in n else
-                                n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in out["notes"]]
-            return reply(out)
-        except Exception as e:  # show parse errors on the page instead of a blank 500
-            return reply({"error": f"{type(e).__name__}: {e}"}, 400)
+            out = handle(path, loads(text), use_llm=False)
+        except ValueError as e:  # bad input (JSONDecodeError is one): say what, never how
+            return reply({"error": str(e)[:300]}, 400)
+        except Exception:  # a bug: log it, don't show internals
+            traceback.print_exc()
+            return reply({"error": "internal error checking these documents"}, 500)
+        if "notes" in out:
+            out["notes"] = demo_notes(out["notes"])
+        return reply(out)

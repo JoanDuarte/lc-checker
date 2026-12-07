@@ -21,5 +21,11 @@ for p in (ROOT / "lc_checker").glob("*.py"):
         shutil.copy(p, DIST / "worker" / "lc_checker")
 
 shutil.copytree(ROOT / "lc_checker" / "static", DIST / "site")
+(DIST / "site" / "_headers").write_text("""/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+""")
 (DIST / "site" / "api").mkdir()
 (DIST / "site" / "api" / "sample").write_text(json.dumps(sample()))
