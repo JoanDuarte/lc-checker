@@ -7,7 +7,8 @@ import time
 import uuid
 
 ROUTES = ("/api/check", "/api/review", "/api/sample", "/mcp", "/healthz",
-          "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp")
+          "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+          "/.well-known/oauth-authorization-server")
 FIELDS = ("role", "user", "rpc", "tool", "verdict", "reason", "findings")
 
 

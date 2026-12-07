@@ -46,12 +46,11 @@ def js_obj(d):
     return to_js(d, dict_converter=Object.fromEntries)
 
 
-async def allowed(env, request):
-    """Workers Rate Limiting binding, keyed by client IP (wrangler.toml [[ratelimits]]). No binding: no limit."""
+async def allowed(env, key):
+    """Workers Rate Limiting binding (wrangler.toml [[ratelimits]]), 30 a minute per key. No binding: no limit."""
     limiter = getattr(env, "API_LIMITER", None)
     if limiter is None:
         return True
-    key = request.headers.get("CF-Connecting-IP") or "unknown"
     outcome = await limiter.limit(js_obj({"key": key}))
     return bool(outcome.success)
 
@@ -104,14 +103,12 @@ class Default(WorkerEntrypoint):
         fields = {}
         try:
             is_api = request.method == "POST" and path in ("/api/check", "/api/review")
-            if is_api or path == "/mcp":
-                if not await allowed(self.env, request):
+            if is_api:  # public demo: per client IP
+                if not await allowed(self.env, request.headers.get("CF-Connecting-IP") or "unknown"):
                     resp = reply({"error": "too many requests: at most 30 a minute, try again shortly"}, 429, rid)
-                elif is_api:
-                    resp, fields = await api(request, path, rid)
                 else:
-                    resp, fields = await self.mcp(request, path, headers, base, rid)
-            elif path in remote.METADATA_PATHS:
+                    resp, fields = await api(request, path, rid)
+            elif path == "/mcp" or path in remote.METADATA_PATHS:
                 resp, fields = await self.mcp(request, path, headers, base, rid)
             else:
                 resp = reply({"error": "not found"}, 404, rid)
@@ -128,5 +125,11 @@ class Default(WorkerEntrypoint):
         body = await request.text() if request.method == "POST" else ""
         extra = {"bindings": {"rate_limit": getattr(self.env, "API_LIMITER", None) is not None,
                               "analytics_engine": getattr(self.env, "METRICS", None) is not None}}
-        r = await remote.handle(request.method, path, headers, body, cfg, fetch_json, base, extra)
+        ip = request.headers.get("CF-Connecting-IP") or "unknown"
+
+        async def limit(user):
+            # after sign-in, per user: claude.ai connectors call from Anthropic's servers, so per IP a whole company
+            # would share one budget; refused tokens are counted per IP
+            return await allowed(self.env, f"u:{user}" if user else ip)
+        r = await remote.handle(request.method, path, headers, body, cfg, fetch_json, base, extra, limit)
         return reply(r.text(), r.status, rid, r.headers), {"outcome": r.fields.pop("outcome", None), **r.fields}

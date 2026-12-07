@@ -2,7 +2,14 @@
 (worker/entry.py) and the local / Docker server (web.py). Same three tools as the stdio server (mcp.respond).
 
   POST /mcp                                       one JSON-RPC message; bearer token from the company IdP (auth.py)
-  GET  /.well-known/oauth-protected-resource[/mcp] RFC 9728 metadata: which IdP issues tokens for this server
+  GET  /.well-known/oauth-protected-resource[/mcp] RFC 9728 metadata: the authorization server is this host...
+  GET  /.well-known/oauth-authorization-server     ...whose RFC 8414 metadata sends the client to the IdP's own
+                                                   authorize and token endpoints (the IdP still signs the tokens)
+
+Why the metadata shim: the MCP spec says a client MUST refuse an authorization server whose metadata lacks
+code_challenge_methods_supported, and Microsoft Entra ID's OpenID configuration doesn't publish it although Entra
+does PKCE with S256. Serving the IdP's endpoints with that field added keeps sign-in direct to the IdP: no codes,
+tokens or client secrets pass through this server.
 
 Roles: "reader" lists and calls the three tools; "admin" also gets server_status (auth and binding config, no data).
 """
@@ -14,7 +21,8 @@ from .api import loads
 
 MAX_BODY = 2 * 1024 * 1024
 VERSION = "0.1.0"
-METADATA_PATHS = ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp")
+AS_PATH = "/.well-known/oauth-authorization-server"
+METADATA_PATHS = ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", AS_PATH)
 
 STATUS_TOOL = {"name": "server_status",
                "description": "Admin only. How this server is configured: identity provider, audience, role names, "
@@ -31,8 +39,20 @@ class Reply:
 
 
 def metadata(base, cfg):
-    doc = {"resource": f"{base}/mcp", "authorization_servers": [cfg["MCP_ISSUER"]] if cfg.get("MCP_ISSUER") else [],
+    doc = {"resource": f"{base}/mcp", "authorization_servers": [base] if cfg.get("MCP_ISSUER") else [],
            "bearer_methods_supported": ["header"], "resource_name": "lc-checker"}
+    if cfg.get("MCP_SCOPES"):
+        doc["scopes_supported"] = cfg["MCP_SCOPES"].split()
+    return doc
+
+
+async def as_metadata(base, cfg, fetch_json):
+    """RFC 8414 metadata for this host: the IdP's endpoints, plus the PKCE method the MCP spec requires to see."""
+    idp = await auth.discovery(cfg, fetch_json)
+    doc = {"issuer": base, "authorization_endpoint": idp["authorization_endpoint"], "token_endpoint": idp["token_endpoint"],
+           "response_types_supported": ["code"], "grant_types_supported": ["authorization_code", "refresh_token"],
+           "code_challenge_methods_supported": idp.get("code_challenge_methods_supported") or ["S256"],
+           "token_endpoint_auth_methods_supported": idp.get("token_endpoint_auth_methods_supported") or ["client_secret_post", "none"]}
     if cfg.get("MCP_SCOPES"):
         doc["scopes_supported"] = cfg["MCP_SCOPES"].split()
     return doc
@@ -52,8 +72,17 @@ def rpc_error(mid, code, message, http=200, **fields):
     return Reply(http, {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}, **fields)
 
 
-async def handle(method, path, headers, body, cfg, fetch_json, base, extra_status=None):
-    """One HTTP request -> Reply. headers: lower-cased dict; body: str; base: e.g. https://lc-checker.example.com"""
+async def handle(method, path, headers, body, cfg, fetch_json, base, extra_status=None, limit=None):
+    """One HTTP request -> Reply. headers: lower-cased dict; body: str; base: e.g. https://lc-checker.example.com.
+    limit: optional async (user ref or None) -> bool, the rate limiter; None for a refused token (count it per IP)."""
+    if path == AS_PATH:
+        if not cfg.get("MCP_ISSUER"):
+            return Reply(404, {"error": "no identity provider configured"}, outcome="not_configured")
+        try:
+            return Reply(200, await as_metadata(base, cfg, fetch_json), outcome="ok")
+        except Exception:  # IdP discovery down or malformed
+            return Reply(502, {"error": "the identity provider's discovery document is unavailable"}, outcome="server_error",
+                         reason="could not fetch the identity provider's discovery document")
     if path in METADATA_PATHS:
         return Reply(200, metadata(base, cfg), outcome="ok")
     if path != "/mcp":
@@ -70,12 +99,16 @@ async def handle(method, path, headers, body, cfg, fetch_json, base, extra_statu
     try:
         role, user = await auth.authenticate(headers, cfg, fetch_json)
     except auth.AuthError as e:
+        if limit and not await limit(None):
+            return Reply(429, {"error": "too many requests"}, outcome="rate_limited", reason=str(e))
         return Reply(401, {"error": f"unauthorized: {e}"}, {"WWW-Authenticate": challenge + ', error="invalid_token"'},
                      outcome="unauthorized", reason=str(e))
     if role is None:
         return Reply(403, {"error": "forbidden: the token carries neither the reader nor the admin role"},
                      {"WWW-Authenticate": challenge + ', error="insufficient_scope"'}, outcome="forbidden", user=user)
     who = {"role": role, "user": user}
+    if limit and not await limit(user):
+        return Reply(429, {"error": "too many requests: at most 30 a minute, try again shortly"}, outcome="rate_limited", **who)
 
     if len(body.encode()) > MAX_BODY:
         return Reply(413, {"error": "request too large (2 MB max)"}, outcome="client_error", **who)

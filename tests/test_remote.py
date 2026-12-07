@@ -128,8 +128,53 @@ class Transport(unittest.TestCase):
         self.assertEqual(call(tok(), headers={"origin": "https://evil.example.com"}).status, 403)
         self.assertEqual(call(tok(), {"jsonrpc": "2.0", "method": "notifications/initialized"}).status, 202)
         meta = call(path="/.well-known/oauth-protected-resource/mcp", method="GET")
-        self.assertEqual(meta.body["authorization_servers"], [ISS])
+        self.assertEqual(meta.body["authorization_servers"], [BASE])
         self.assertEqual(meta.body["resource"], "https://lc.example.com/mcp")
+
+    def test_rate_limit_per_signed_in_user(self):
+        """claude.ai calls come from Anthropic's servers: one shared IP. Signed-in calls count per user, refused ones per IP."""
+        seen = {}
+
+        async def limit(user):
+            seen[user] = seen.get(user, 0) + 1
+            return seen[user] <= 2
+
+        async def fetch_json(url):
+            return {"keys": [dev_idp.jwk(KEY)]}
+
+        def go(t):
+            h = {"authorization": f"Bearer {t}"}
+            body = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+            return asyncio.run(remote.handle("POST", "/mcp", h, body, CFG, fetch_json, BASE, None, limit)).status
+        alice, bob = tok(sub="alice"), tok(sub="bob")
+        self.assertEqual([go(alice) for _ in range(3)] + [go(bob)], [200, 200, 429, 200])
+        self.assertEqual([go("junk") for _ in range(3)], [401, 401, 429])
+        self.assertEqual(len(seen), 3)  # alice, bob, and the per-IP bucket for refused tokens
+
+    def test_authorization_server_metadata(self):
+        """Entra's OpenID configuration has no code_challenge_methods_supported, so a spec-following MCP client would
+        stop; this host's RFC 8414 document adds S256 and sends the client straight to the IdP's endpoints."""
+        entra_like = {"issuer": ISS, "authorization_endpoint": ISS + "/oauth2/v2.0/authorize", "token_endpoint": ISS + "/oauth2/v2.0/token",
+                      "jwks_uri": ISS + "/keys", "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"]}
+
+        async def fetch_json(url):
+            self.assertEqual(url, ISS + "/.well-known/openid-configuration")
+            return entra_like
+        auth._jwks.clear()
+        cfg = {**CFG, "MCP_SCOPES": "api://lc-checker/mcp.access"}
+        r = asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", cfg, fetch_json, BASE))
+        self.assertEqual(r.body["issuer"], BASE)  # RFC 8414: equals the URL it was fetched from
+        self.assertEqual(r.body["code_challenge_methods_supported"], ["S256"])
+        self.assertEqual((r.body["authorization_endpoint"], r.body["token_endpoint"]),
+                         (entra_like["authorization_endpoint"], entra_like["token_endpoint"]))
+        self.assertEqual(r.body["scopes_supported"], ["api://lc-checker/mcp.access"])
+        self.assertNotIn("registration_endpoint", r.body)  # no dynamic registration: the client is pre-registered
+
+        async def down(url):
+            raise OSError
+        auth._jwks.clear()
+        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", cfg, down, BASE)).status, 502)
+        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {}, down, BASE)).status, 404)
 
     def test_tool_call_logs_verdict_not_documents(self):
         draft = (EX / "lead-silver-ore-draft" / "00_mt700_draft.txt").read_text()
@@ -170,7 +215,9 @@ class LiveHttp(unittest.TestCase):
             self.assertEqual(code, 401)
             meta = h["WWW-Authenticate"].split('resource_metadata="')[1].split('"')[0]
             with urllib.request.urlopen(meta) as r:
-                self.assertEqual(json.loads(r.read())["authorization_servers"], [issuer])
+                (server,) = json.loads(r.read())["authorization_servers"]
+            with urllib.request.urlopen(server + "/.well-known/oauth-authorization-server") as r:
+                self.assertEqual(json.loads(r.read())["token_endpoint"], issuer + "/token")  # the IdP's own endpoint
             t = dev_idp.token(KEY, issuer, ["LcChecker.Read"])
             self.assertEqual(post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, t)[0], 200)
             mt700 = sorted((EX / "lead-silver-ore").glob("*.txt"))
@@ -181,8 +228,8 @@ class LiveHttp(unittest.TestCase):
                 self.assertEqual(r.status, 200)
         lines = [json.loads(x) for x in logs.getvalue().splitlines() if x.startswith("{")]
         self.assertEqual([(x["route"], x["status"]) for x in lines],
-                         [("/mcp", 401), ("/.well-known/oauth-protected-resource/mcp", 200), ("/mcp", 200), ("/mcp", 200), ("/healthz", 200)])
-        self.assertEqual((lines[3]["tool"], lines[3]["verdict"], lines[3]["role"]), ("check_presentation", "DISCREPANT", "reader"))
+                         [("/mcp", 401), ("/.well-known/oauth-protected-resource/mcp", 200), ("/.well-known/oauth-authorization-server", 200), ("/mcp", 200), ("/mcp", 200), ("/healthz", 200)])
+        self.assertEqual((lines[4]["tool"], lines[4]["verdict"], lines[4]["role"]), ("check_presentation", "DISCREPANT", "reader"))
         self.assertEqual(lines[0]["reason"], "malformed token")
 
 

@@ -7,7 +7,8 @@ identity provider (IdP).
 
 ## Design
 
-The server is an OAuth **resource server only** (`lc_checker/auth.py`, standard library, about 100 lines).
+The server is an OAuth **resource server** (`lc_checker/auth.py`, standard library, about 120 lines). It also
+publishes metadata that points MCP clients at the IdP.
 
 - **The IdP is the authorization server.** It handles sign-in, MFA, conditional access and off-boarding. Disable a
   user in Entra ID and they lose access when their token expires.
@@ -17,11 +18,22 @@ The server is an OAuth **resource server only** (`lc_checker/auth.py`, standard 
   from `<issuer>/.well-known/openid-configuration`, cached for an hour, and refetched early when a token names an
   unknown key. It checks `iss`, `aud`, `exp` and `nbf` with 60 s of skew. It accepts only RS256, never `none` or
   HS256.
-- **Discovery follows RFC 9728.** A request without a valid token gets `401` with
-  `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. That document names
-  the IdP, which is how Claude and other MCP clients know where to send the user to sign in.
+- **Discovery follows RFC 9728 and RFC 8414.**
+  - A request without a valid token gets `401` with
+    `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`.
+  - That document names this host as the authorization server.
+  - This host's `/.well-known/oauth-authorization-server` then lists the IdP's own `authorize` and `token` endpoints,
+    taken from the IdP's discovery document, plus `code_challenge_methods_supported: ["S256"]`.
+  - The reason for this indirection: the MCP spec (2025-11-25) says a client MUST refuse an authorization server
+    whose metadata lacks that field. Entra's OpenID configuration doesn't publish it (checked December 2026), even
+    though Entra does PKCE with S256.
+  - Sign-in still goes straight from the browser to the IdP, and the IdP still signs the tokens. No authorization
+    codes, tokens or client secrets pass through this server.
 - **It fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers `503`. If the IdP's keys can't be
   fetched, the request gets `401`.
+- **Rate limits apply per signed-in user.** The Worker allows 30 calls a minute per user (the hash of issuer and
+  subject). Keying by IP would not work here: claude.ai connectors call from Anthropic's servers, so a whole company
+  would share one budget. Refused tokens are counted per IP, so random tokens don't buy fresh budgets.
 
 The alternative was `@cloudflare/workers-oauth-provider`, which makes the Worker its own authorization server with
 dynamic client registration. That is a JavaScript library, and this Worker is Python. It would also put tokens and
@@ -87,14 +99,18 @@ metadata document and the `Origin` check use the public address.
    `claude mcp add --transport http lc-checker https://<your-worker>/mcp --client-id <id> --client-secret --callback-port 8765`.
    In that case, also register `http://localhost:8765/callback` as a redirect URI on the client app.
 
-**Not yet tested against a real Entra tenant.** Two points to check on the first connection:
+**Not yet tested against a real Entra tenant or a real Claude connector.** Two points to check on the first
+connection:
 
-- **Discovery path.** Entra publishes OpenID Connect discovery (`<issuer>/.well-known/openid-configuration`) but not
-  the RFC 8414 `oauth-authorization-server` path. Current MCP clients try both.
-- **The `resource` parameter.** MCP clients send RFC 8707 `resource=<server>/mcp` when they request a token.
-  - If Entra rejects that parameter at sign-in, the fix is not in this server.
-  - Either put Cloudflare Access (with Entra as its IdP) in front of `/mcp`, or run a small OAuth proxy that
-    removes the parameter.
+- **The metadata indirection.** It follows the spec, and Entra's discovery document was checked: it has
+  `authorization_endpoint`, `token_endpoint` and `jwks_uri`, and no `code_challenge_methods_supported`. The full
+  sign-in in Claude has not been run.
+- **The `resource` parameter.** The spec requires MCP clients to send RFC 8707 `resource=<server>/mcp` on both the
+  authorize and token requests.
+  - Entra v2 is scope-based, and whether it ignores or rejects that parameter couldn't be checked without a tenant.
+  - If it rejects it, the fix is a small `/authorize` + `/token` pass-through on this host that removes the
+    parameter. That would put codes, though not passwords, through this server.
+  - The alternative is Cloudflare Access with Entra as its IdP in front of `/mcp`.
 
 ## Testing without an IdP
 

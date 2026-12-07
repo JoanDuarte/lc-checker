@@ -94,20 +94,24 @@ def user_ref(claims):
     return hashlib.sha256(f"{claims.get('iss')}|{claims.get('sub')}".encode()).hexdigest()[:12]
 
 
-_jwks: dict = {}  # url -> (fetched_at, keys); per process / per Worker isolate
+_jwks: dict = {}  # url -> (fetched_at, keys or discovery doc); per process / per Worker isolate
+
+
+async def discovery(cfg, fetch_json, now=None):
+    """The IdP's OpenID Connect discovery document, cached for an hour."""
+    now = time.time() if now is None else now
+    url = cfg["MCP_ISSUER"].rstrip("/") + "/.well-known/openid-configuration"
+    hit = _jwks.get(url)
+    if not hit or now - hit[0] > JWKS_TTL:
+        _jwks[url] = hit = (now, await fetch_json(url))
+    return hit[1]
 
 
 async def signing_keys(cfg, fetch_json, kid, now=None):
     """The IdP's JWKS, cached for an hour; refetched early (at most every 5 min) when a token names an unknown kid,
     which is how key rotation shows up."""
     now = time.time() if now is None else now
-    url = cfg.get("MCP_JWKS_URL")
-    if not url:
-        disco = cfg["MCP_ISSUER"].rstrip("/") + "/.well-known/openid-configuration"
-        hit = _jwks.get(disco)
-        if not hit or now - hit[0] > JWKS_TTL:
-            _jwks[disco] = hit = (now, (await fetch_json(disco))["jwks_uri"])
-        url = hit[1]
+    url = cfg.get("MCP_JWKS_URL") or (await discovery(cfg, fetch_json, now))["jwks_uri"]
     hit = _jwks.get(url)
     stale = not hit or now - hit[0] > JWKS_TTL
     rotated = hit and kid not in {k.get("kid") for k in hit[1]} and now - hit[0] > JWKS_MIN_REFRESH
