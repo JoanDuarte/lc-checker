@@ -1,7 +1,8 @@
 # lc-checker
 
-**Catch letter-of-credit discrepancies before the bank does.** lc-checker checks shipping documents against an MT700
-under UCP 600 / ISBP 821, and it reviews the draft credit before you accept it.
+> **Durban → Shanghai, USD 300,000 of lead/silver ore.** The bank would refuse this presentation for 4 reasons, and presenting it as-is would cost you about **USD 737**.
+
+lc-checker reads a letter of credit the way an operations desk does: verdict first, then the reasons. It reviews the draft MT700 before you accept it, applies the MT707s in order, checks the shipping documents under UCP 600 / ISBP 821, and prices presenting as-is against fixing first.
 
 [![CI](https://github.com/JoanDuarte/lc-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/JoanDuarte/lc-checker/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/demo-live-2ea44f)](https://lc-checker.joanduarte.workers.dev)
@@ -11,57 +12,142 @@ under UCP 600 / ISBP 821, and it reviews the draft credit before you accept it.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JoanDuarte/lc-checker)
 
-[![Demo: loading the sample case gives a discrepant verdict with 4 problems and the cost of presenting as-is vs fixing first](docs/demo.gif)](docs/demo.mp4)
+[![Case file for the sample credit: verdict DISCREPANT with 4 reasons. Field 48, the cover letter is presented 25 days after shipment where 21 are allowed. Field 44F, line 13 of the bill of lading says Tianjin Xingang where the credit says Shanghai. Field 45A, the invoice describes the goods differently. Field 46A, insurance is under 110% of CIF. Present as-is about USD 737, fix first about USD 1,211.](docs/case-file.png)](https://lc-checker.joanduarte.workers.dev)
 
-**[Watch the 1-minute demo](docs/demo.mp4)** (silent, captioned).
+**[Watch the 70-second walkthrough](docs/demo.mp4)**: the verdict, the exact line that fails, the draft, the amendments and the cost table. Narrated by Joan Duarte (AI voice clone).
 
 **[Try the live demo](https://lc-checker.joanduarte.workers.dev)**: click "Load sample case", or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is off there.
 
 > **Review criteria, not legal or banking advice.** The issuing bank's examiner and your own counsel decide. Check every finding against the original documents.
 
-## Why this exists
-
-A trader ships USD 300,000 of lead/silver ore under a letter of credit. The bank pays only if every document matches the credit.
-
-Here, four small things don't match. The B/L names Tianjin instead of Shanghai, the invoice words the goods differently, the insurance is USD 62,629 short of 110% of CIF, and the documents arrive 4 days late. Each one is a discrepancy, a fee and days of waiting. Together they give the buyer the right to refuse the documents, and on a falling market buyers do.
-
-lc-checker finds all four in a fraction of a second, cites the UCP 600 article for each, says who re-issues what, and prices presenting as-is (about USD 737) against fixing first (about USD 1,211, and one still needs a waiver).
-
 ## Contents
 
-- [What it does](#what-it-does)
-- [Quickstart](#quickstart)
-- [Architecture](#architecture)
-- [Claude and other MCP clients](#claude-and-other-mcp-clients)
-- [Run it anywhere: Docker and Cloudflare](#run-it-anywhere-docker-and-cloudflare)
-- [Evaluation](#evaluation)
-- [Security](#security)
-- [Observability](#observability)
-- [Honest limits](#honest-limits)
-- [Reference: the 20 presentation checks](#the-20-presentation-checks)
+1. [The verdict](#1-the-verdict)
+2. [Review the draft before you accept it](#2-review-the-draft-before-you-accept-it)
+3. [Check the presentation](#3-check-the-presentation)
+4. [Fix first, or present as-is?](#4-fix-first-or-present-as-is)
+5. [Evaluation](#5-evaluation)
+6. [Security](#6-security)
+7. [Run it](#7-run-it): [quickstart](#quickstart), [Claude and other MCP clients](#claude-and-other-mcp-clients), [Docker and Cloudflare](#docker-and-cloudflare)
+8. [Architecture](#8-architecture)
+9. [Observability](#9-observability)
+10. [Honest limits](#10-honest-limits)
+11. [Reference: the 20 presentation checks](#11-reference-the-20-presentation-checks)
 
-## What it does
+## 1. The verdict
 
-It covers three jobs on the seller's side of a documentary credit, for trade finance and operations teams at commodity traders.
+The sample is one trade, followed from the draft credit to the bank's counter. A trader ships 125 WMT of lead/silver ore from Durban to Shanghai on a USD 300,000 CIF credit. The bank pays only if every document matches the credit, and here four don't:
 
-| Job | Input | Output |
+| Field | Document | What it says | What the credit says | Rule | Remedy |
+|---|---|---|---|---|---|
+| `48` | Cover letter | presented 25 days after shipment | 21 days | Art. 14(c) | Not curable: waiver |
+| `44F` | Bill of lading, line 13 | `Port of discharge: Tianjin Xingang, China` | `PORT OF SHANGHAI, CHINA` | Art. 20(a)(iii) | Carrier, ~5 days |
+| `45A` | Commercial invoice | `LEAD CONCENTRATE WITH SILVER CONTENT` | `HIGH GRADE LEAD/SILVER ORE` | Art. 18(c); ISBP 821 C | Beneficiary, ~1 day |
+| `46A` | Insurance certificate | insured USD 281,830.68 | ≥110% of CIF = USD 344,459.72 | Art. 28(f)(ii) | Insurer, ~2 days |
+
+Each one is a discrepancy, a fee and days of waiting. Together they turn the bank's promise to pay into the buyer's option, and on a falling market buyers refuse. lc-checker finds all four in a fraction of a second.
+
+The paperwork moves like this, and lc-checker has a check at each step:
+
+```mermaid
+flowchart LR
+  draft["MT700 draft<br/>46A · 47A · 48"] -- "2 · review" --> lc["MT700 + MT707s<br/>applied in order<br/>Art. 10"]
+  lc --> check["3 · presentation<br/>check"]
+  docs["Document set<br/>invoice · B/L<br/>insurance · cover letter"] --> check
+  check --> verdict["DISCREPANT<br/>4 reasons"]
+  verdict -- "4 · cost" --> cost["as-is ~USD 737<br/>fix first ~USD 1,211"]
+  classDef paper fill:#fbf8f1,stroke:#7a6f5c,color:#1c1a17
+  classDef bad fill:#fdf1f1,stroke:#a3141c,color:#a3141c
+  classDef warn fill:#fff7e6,stroke:#c27c0e,color:#1c1a17
+  class draft,lc,docs,check paper
+  class verdict bad
+  class cost warn
+```
+
+## 2. Review the draft before you accept it
+
+Most of these problems are cheaper to stop at the draft. `lc-checker review` reads the draft MT700 (and the sales contract, if you have it) and returns `DO NOT ACCEPT AS DRAFTED`, `NEGOTIATE` or `ACCEPTABLE`. Each risk comes with the SWIFT-style amendment to request.
+
+![Draft review on the live demo: the verdict "Do not accept as drafted" appears, the 46A clause requiring a quality certificate countersigned by the applicant is underlined in red, then the amendment text to ask for is underlined in amber](docs/gif-draft-amendment.gif)
+
+The draft of the same deal returns 6 risks to amend, 5 to negotiate and 3 notes. Among them:
+
+- `46A` a quality certificate countersigned by the applicant: if the buyer doesn't sign, the credit can't be drawn;
+- `47A` a vessel "to be nominated by amendment";
+- `48` a 7-day presentation period;
+- `31D` an expiry in China, the buyer's country.
+
+All 30 draft checks are in [docs/soft-clauses.md](docs/soft-clauses.md).
+
+## 3. Check the presentation
+
+After shipment, lc-checker reads the MT700, any MT707s and the documents, and returns `COMPLIANT`, `REVIEW` or `DISCREPANT`. For each discrepancy it gives the field, the article, the fix, who re-issues what, and how long that takes.
+
+**Amendments first.** MT707s apply in order (UCP 600 Art. 10). An accepted one changes the credit, a pending one is shown with what accepting it would change, and a "deemed accepted unless rejected" clause is disregarded.
+
+![MT707 log on the live demo: amendment 1 accepted changes 44F from Shanghai to Tianjin Xingang, amendment 2 pending shows what accepting it would change, amendment 3 rejected with its deemed-acceptance clause disregarded](docs/gif-mt707-order.gif)
+
+**Every value has a source line.** Open a document to see each value the checks used and the line it was read from. The line behind a finding is marked in red.
+
+![The bill of lading opens on the live demo: the port_of_discharge field is flagged with UCP 600 Art. 20(a)(iii); 44F, and line 13, "Port of discharge: Tianjin Xingang, China", is marked in red](docs/gif-document-trace.gif)
+
+With PDFs and scans, the optional AI extraction quotes the page, and anything it can't verify against the text is marked amber ([docs/ai-extraction.md](docs/ai-extraction.md)).
+
+## 4. Fix first, or present as-is?
+
+Each verdict comes with the cost of both options: bank fees, couriers, and the cost of funds for the days the money is late.
+
+![Cost table on the live demo: present as-is totals USD 737.15, underlined in red; fix first totals USD 1,210.72, underlined in amber, with one waiver still needed](docs/gif-cost-table.gif)
+
+| Sample case | Present as-is | Fix first |
 |---|---|---|
-| **Review the draft** before accepting it | draft MT700 (+ sales contract) | `DO NOT ACCEPT AS DRAFTED` / `NEGOTIATE` / `ACCEPTABLE`, each risk with the SWIFT-style amendment text to request |
-| **Apply amendments** in order (Art. 10) | MT700 + MT707s | the credit in force, what a pending amendment would change, warnings (partial or "deemed" acceptance) |
-| **Check the presentation** | MT700 + invoice, B/L, certificates, insurance, cover letter | `COMPLIANT` / `REVIEW` / `DISCREPANT`, per discrepancy: field, article, fix, who re-issues and how long, and the cost of each option |
+| Fees and courier | USD 150 | USD 330 |
+| Days of payment delay | 10 | 15 |
+| Total | **~USD 737** | **~USD 1,211** |
+| Left for the buyer to waive | 4 discrepancies | 1 (the late presentation) |
 
-The four discrepancies in the sample presentation:
+Fixing first is dearer and still needs a waiver, because re-issuing a document can't make a late presentation timely. It does leave the buyer one reason to refuse instead of four. The fee comes from 47A when the credit states it. Replace the other defaults with your bank's using `--costs my-bank.json`.
 
-| # | Document | Problem | Rule | Remedy |
-|---|---|---|---|---|
-| 1 | Cover letter | Presented 25 days after shipment; the credit allows 21 | Art. 14(c); 48 | Not curable: waiver |
-| 2 | Bill of lading | Discharge port Tianjin Xingang; the credit says Shanghai | Art. 20(a)(iii); 44F | Carrier, ~5 days |
-| 3 | Commercial invoice | "Lead concentrate with silver content" ≠ 45A "High grade lead/silver ore" | Art. 18(c); ISBP 821 C | Beneficiary, ~1 day |
-| 4 | Insurance certificate | Insured USD 281,830.68; minimum is 110% of CIF = USD 344,459.72 | Art. 28(f)(ii) | Insurer, ~2 days |
+## 5. Evaluation
 
-In the web app, open any document to see each value the checks used and the line it came from ([screenshot](docs/web-document.png)). The draft review of the same deal returns 6 risks to amend, 5 to negotiate and 3 notes. Among them are an applicant-countersigned quality certificate, a vessel "to be nominated by amendment", a 7-day presentation period and an expiry in China. See [docs/soft-clauses.md](docs/soft-clauses.md).
+`python eval/run.py` runs 35 mutations of two base cases (CIF containers, and FOB bulk under a charter party), 12 traps where a careless checker would raise a false alarm, the two clean bases, and 3 hard cases written to show where the rules stop. Full results: [eval/results.md](eval/results.md).
 
-## Quickstart
+| | rules only |
+|---|---|
+| Cases exactly right | **70 of 73** (70 of 70 without the hard cases) |
+| Precision / recall | 98.4% / 96.8% |
+| Traps with no false alarm | 12 of 12 |
+| First run, before fixes | 68 of 70: two real bugs, both fixed |
+
+It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and were written by the author of the rules, so these numbers measure coverage and catch regressions. They are not an accuracy figure on real presentations.
+
+The optional AI path read 81 of 81 fields correctly from text-layer PDFs, all verified against the page. On scans it raised one false alarm ([docs/ai-extraction.md](docs/ai-extraction.md)).
+
+## 6. Security
+
+The public demo was attacked deliberately after it went live. Each finding has a test in [tests/test_hardening.py](tests/test_hardening.py).
+
+| Found | Effect | Fix |
+|---|---|---|
+| 10 KB of nested `[` | killed the Python Worker isolate in production (Cloudflare error 1101) | nesting refused past 16 levels before parsing |
+| a 2 MB MT700 of short lines | 20 s of Worker CPU | linear tag parsing |
+| an unterminated JSON string of 40 KB | 2.5 s of quadratic scanning | linear depth scan |
+| numbers that overflow to `Infinity` | the page's `JSON.parse` failed | dropped; field 32B must be finite |
+| impossible dates (31 Feb, year 0) | crashed the check | reported as a discrepancy |
+| no request limit | one client could flood the API | 30 a minute per IP on `/api/*` and per signed-in user on `/mcp` (Cloudflare's binding: exact locally, approximate in production) |
+
+Also:
+
+- bodies are capped at 2 MB;
+- 500s show no internals;
+- the pages send CSP, `frame-ancestors 'none'` and `nosniff`;
+- the MCP tools validate their arguments against their schemas.
+
+The remote MCP accepts only RS256 tokens from the configured issuer and audience. [tests/test_remote.py](tests/test_remote.py) covers the rejections: forged signature, `alg: none`, HS256 signed with the public key, expired, wrong audience, IdP down, no role, and a cross-site `Origin`. When it isn't configured, it fails closed.
+
+## 7. Run it
+
+### Quickstart
 
 Python 3.10+, no dependencies, from a checkout:
 
@@ -83,29 +169,7 @@ python -m unittest                                             # 119 tests, no n
 
 The samples are synthetic: 125 WMT of lead/silver ore, Durban to Shanghai, on a USD 300,000 CIF credit, with fictional parties. Optional AI extraction of PDFs and scans is described in [docs/ai-extraction.md](docs/ai-extraction.md).
 
-## Architecture
-
-```mermaid
-flowchart LR
-  browser["Browser"] --> api
-  claude["Claude or any<br/>MCP client"] -- "bearer token" --> mcp
-  claude -. "sign-in, OAuth 2.1 + PKCE" .-> idp
-  cli["CLI and<br/>stdio MCP"] --> engine
-  subgraph host["Worker or Docker"]
-    api["/api/check, /api/review<br/>public demo"] --> engine
-    mcp["/mcp<br/>reader or admin"] --> auth["auth.py<br/>verify JWT"]
-    auth --> engine["Rules engine<br/>20 presentation checks<br/>30 draft checks, MT707"]
-  end
-  auth -. "signing keys" .-> idp[("Company IdP<br/>Entra ID")]
-  engine -. "optional PDF extraction" .-> gateway["Vercel AI Gateway"]
-```
-
-- **One engine, several doors.** The rules engine (`lc_checker/`) is plain Python. The CLI, the web app, the stdio MCP server, the Cloudflare Worker and the Docker image all call the same functions.
-- **Deterministic where it matters.** Dates, amounts, quantities and ports are checked in code and cite an article. A model, when one is enabled, only reads PDFs and flags conflicting goods descriptions for review; it never decides a check.
-- **The IdP owns identity.** The server verifies tokens and stores nothing: no sessions, no client registry, no KV.
-- **Every request is observable.** One JSON log line and one metric per request, with no document data ([Observability](#observability)).
-
-## Claude and other MCP clients
+### Claude and other MCP clients
 
 The same three tools, `review_lc_draft`, `apply_amendments` and `check_presentation`, are available in two ways.
 
@@ -127,7 +191,7 @@ In Claude, go to Settings → Connectors → Add custom connector, enter `https:
 
 **Status of the live demo:** company sign-in (OAuth with Entra ID) is in the code and tested locally, but the public demo still runs the previous version and does not serve `/mcp` yet. Until the app is registered in Entra, use the stdio server or deploy your own Worker or Docker image; the demo will switch to Entra sign-in after that.
 
-## Run it anywhere: Docker and Cloudflare
+### Docker and Cloudflare
 
 **Docker** runs the web app, the API and `/mcp` from one stdlib-only process. The image is 78 MB, runs as a non-root user and has a healthcheck.
 
@@ -154,44 +218,29 @@ Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers 503. The web app and `/a
 
 Deploying is manual only ([`deploy.yml`](.github/workflows/deploy.yml), `workflow_dispatch`).
 
-## Evaluation
+## 8. Architecture
 
-`python eval/run.py` runs 35 mutations of two base cases (CIF containers, and FOB bulk under a charter party), 12 traps where a careless checker would raise a false alarm, the two clean bases, and 3 hard cases written to show where the rules stop. Full results: [eval/results.md](eval/results.md).
+```mermaid
+flowchart LR
+  browser["Browser"] --> api
+  claude["Claude or any<br/>MCP client"] -- "bearer token" --> mcp
+  claude -. "sign-in, OAuth 2.1 + PKCE" .-> idp
+  cli["CLI and<br/>stdio MCP"] --> engine
+  subgraph host["Worker or Docker"]
+    api["/api/check, /api/review<br/>public demo"] --> engine
+    mcp["/mcp<br/>reader or admin"] --> auth["auth.py<br/>verify JWT"]
+    auth --> engine["Rules engine<br/>20 presentation checks<br/>30 draft checks, MT707"]
+  end
+  auth -. "signing keys" .-> idp[("Company IdP<br/>Entra ID")]
+  engine -. "optional PDF extraction" .-> gateway["Vercel AI Gateway"]
+```
 
-| | rules only |
-|---|---|
-| Cases exactly right | **70 of 73** (70 of 70 without the hard cases) |
-| Precision / recall | 98.4% / 96.8% |
-| Traps with no false alarm | 12 of 12 |
-| First run, before fixes | 68 of 70: two real bugs, both fixed |
+- **One engine, several doors.** The rules engine (`lc_checker/`) is plain Python. The CLI, the web app, the stdio MCP server, the Cloudflare Worker and the Docker image all call the same functions.
+- **Deterministic where it matters.** Dates, amounts, quantities and ports are checked in code and cite an article. A model, when one is enabled, only reads PDFs and flags conflicting goods descriptions for review; it never decides a check.
+- **The IdP owns identity.** The server verifies tokens and stores nothing: no sessions, no client registry, no KV.
+- **Every request is observable.** One JSON log line and one metric per request, with no document data ([Observability](#9-observability)).
 
-It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and were written by the author of the rules, so these numbers measure coverage and catch regressions. They are not an accuracy figure on real presentations.
-
-The optional AI path read 81 of 81 fields correctly from text-layer PDFs, all verified against the page. On scans it raised one false alarm ([docs/ai-extraction.md](docs/ai-extraction.md)).
-
-## Security
-
-The public demo was attacked deliberately after it went live. Each finding has a test in [tests/test_hardening.py](tests/test_hardening.py).
-
-| Found | Effect | Fix |
-|---|---|---|
-| 10 KB of nested `[` | killed the Python Worker isolate in production (Cloudflare error 1101) | nesting refused past 16 levels before parsing |
-| a 2 MB MT700 of short lines | 20 s of Worker CPU | linear tag parsing |
-| an unterminated JSON string of 40 KB | 2.5 s of quadratic scanning | linear depth scan |
-| numbers that overflow to `Infinity` | the page's `JSON.parse` failed | dropped; field 32B must be finite |
-| impossible dates (31 Feb, year 0) | crashed the check | reported as a discrepancy |
-| no request limit | one client could flood the API | 30 a minute per IP on `/api/*` and per signed-in user on `/mcp` (Cloudflare's binding: exact locally, approximate in production) |
-
-Also:
-
-- bodies are capped at 2 MB;
-- 500s show no internals;
-- the pages send CSP, `frame-ancestors 'none'` and `nosniff`;
-- the MCP tools validate their arguments against their schemas.
-
-The remote MCP accepts only RS256 tokens from the configured issuer and audience. [tests/test_remote.py](tests/test_remote.py) covers the rejections: forged signature, `alg: none`, HS256 signed with the public key, expired, wrong audience, IdP down, no role, and a cross-site `Origin`. When it isn't configured, it fails closed.
-
-## Observability
+## 9. Observability
 
 Every request writes one JSON log line: request id, route, status, latency, outcome, and for MCP the role, the tool, the verdict and a pseudonymous user hash. On Cloudflare it also writes one Analytics Engine data point. Logs and metrics never contain document text, tokens, names or IPs, and a test enforces that.
 
@@ -206,7 +255,7 @@ The proposed alerts:
 
 [docs/observability.md](docs/observability.md) has the queries and the alert thresholds. It also walks through a simulated incident: an Entra token-version change locks every user out, and the logs point to `reason: "wrong audience"` within minutes.
 
-## Honest limits
+## 10. Honest limits
 
 - **It's a pre-check and gives no legal opinion.** The examiner decides.
 - **Text input is semi-structured.** The parser expects `Label: value` lines like the samples. Real scans need the AI path, and extraction can misread a field: the document view shows what was read and from where.
@@ -216,7 +265,7 @@ The proposed alerts:
 - **Cost figures are assumptions.** The fee comes from 47A when stated. The courier cost, cost of funds and waiver days are defaults to replace with your bank's.
 - **The samples are synthetic.** They were built to exercise the rules, not taken from real trades.
 
-## The 20 presentation checks
+## 11. Reference: the 20 presentation checks
 
 Each check returns `discrepancy`, `review`, `not_checked` (input missing; it never silently passes) or `ok`.
 
