@@ -94,7 +94,7 @@ def user_ref(claims):
     return hashlib.sha256(f"{claims.get('iss')}|{claims.get('sub')}".encode()).hexdigest()[:12]
 
 
-_jwks = {}  # url -> (fetched_at, keys); per process / per Worker isolate
+_jwks: dict = {}  # url -> (fetched_at, keys); per process / per Worker isolate
 
 
 async def signing_keys(cfg, fetch_json, kid, now=None):

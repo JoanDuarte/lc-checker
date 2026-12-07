@@ -1,0 +1,42 @@
+# Manual deploy to Cloudflare Workers: Actions → "Deploy" → Run workflow. Never runs on push.
+# Needs two repository secrets (Settings → Secrets and variables → Actions), never committed:
+#   CLOUDFLARE_API_TOKEN   token with the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  the account id from the Workers dashboard
+# The "production" environment can require a reviewer's approval before the job starts.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests first
+        run: python -m unittest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        run: npx -y wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Smoke test
+        run: |
+          url="${{ vars.DEPLOY_URL || 'https://lc-checker.joanduarte.workers.dev' }}"
+          curl -fsS "$url/api/sample" -o /tmp/sample.json
+          python3 -c "import json; s=json.load(open('/tmp/sample.json')); json.dump({'lc': s['lc']['content'], 'docs': s['docs']}, open('/tmp/req.json','w'))"
+          curl -fsS -X POST "$url/api/check" --data @/tmp/req.json | python3 -c "import json,sys; v=json.load(sys.stdin)['verdict']; print(v); assert v == 'DISCREPANT'"

@@ -7,7 +7,6 @@ Ground truth is the text parser on the .txt originals. For each PDF document it 
 model read correctly, how many were verified against the PDF's own text (impossible for scans: no text layer),
 and whether the final verdict and discrepancies match the text run.
 """
-import os
 import re
 import sys
 from collections import Counter
