@@ -23,6 +23,11 @@ class Default(WorkerEntrypoint):
             return reply({"error": "upload too large"}, 413)
         try:
             # rules only on the public demo: no gateway key, so PDFs come back as "skipped" notes
-            return reply(handle(path, json.loads(text), use_llm=False))
+            out = handle(path, json.loads(text), use_llm=False)
+            if "notes" in out:
+                out["notes"] = [n.split(": PDF skipped")[0] + ": PDF skipped. AI extraction is off on the public demo: upload the .txt "
+                                "version, or run lc-checker locally with AI_GATEWAY_API_KEY." if ": PDF skipped" in n else
+                                n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in out["notes"]]
+            return reply(out)
         except Exception as e:  # show parse errors on the page instead of a blank 500
             return reply({"error": f"{type(e).__name__}: {e}"}, 400)

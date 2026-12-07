@@ -27,7 +27,7 @@ npx wrangler deploy              # builds dist/ and uploads it; prints https://l
 On a brand-new account, the first deploy asks you to pick a `workers.dev` subdomain. After deploying:
 
 1. Open the printed URL, click **Load sample case**, then **Check documents**, and expect the red "Discrepant" banner.
-2. Put the URL in the `LIVE DEMO` comment at the top of `README.md`.
+2. The live URL is at the top of `README.md` (currently https://lc-checker.joanduarte.workers.dev).
 
 Other useful commands:
 

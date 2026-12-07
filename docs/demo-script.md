@@ -2,6 +2,8 @@
 
 Record the screen first, then Joan records the voice over it. The voice-over is about 140 words, which fits 60 s at a steady pace. Format: 1280×800, browser plus one terminal shot. Say "synthetic sample" once. Call it a pre-check and review criteria, not advice; don't claim it replaces the bank's examiner.
 
+Open https://lc-checker.joanduarte.workers.dev (the live demo) at 1280×800, plus a terminal in the repo for the optional CLI shot.
+
 | Time | Screen (record this) | Voice-over (read this) |
 |---|---|---|
 | 0:00–0:08 | App open on **Draft review**, click **Load sample draft**; the red banner appears | "Before a trader accepts a letter of credit, the draft decides whether they can ever get paid." |

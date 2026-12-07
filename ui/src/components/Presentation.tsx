@@ -61,7 +61,7 @@ export function Presentation() {
         </div>
       </div>
       <Card className="max-w-[520px] min-w-0 flex-[1_1_420px]">
-        <CardHeader><CardTitle>New check</CardTitle><CardDescription>Text files are checked by rules; PDFs need the AI Gateway key on the server</CardDescription></CardHeader>
+        <CardHeader><CardTitle>New check</CardTitle><CardDescription>Text files are checked by rules; PDFs need AI extraction (a gateway key on the server; off on the public demo)</CardDescription></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <FileDrop label="1. Letter of credit" title="Drop the MT700" hint=".txt from SWIFT, or choose a file" files={lc} onFiles={(f) => setLc(f.slice(0, 1))} />
           <FileDrop label="2. Amendments (optional)" title="Drop MT707s" hint="With a BENEFICIARY RESPONSE line: accepted, rejected or pending" multiple files={amend} onFiles={setAmend} />

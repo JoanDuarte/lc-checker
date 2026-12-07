@@ -1,5 +1,7 @@
 # lc-checker
 
+**Live demo: [lc-checker.joanduarte.workers.dev](https://lc-checker.joanduarte.workers.dev)**. Click "Load sample case" or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is turned off there.
+
 **Catch letter-of-credit problems before the bank does.** lc-checker covers three jobs on the seller's side of a documentary credit. It reviews the **draft MT700** before you accept it. It applies **MT707 amendments** in order. It checks the **presentation** (invoice, B/L, certificates, insurance, cover letter) against the credit with 19 UCP 600 / ISBP 821 rules. Each problem comes with the field, the article, the fix, who re-issues the document and how long that takes, and what presenting as-is would cost. It's built for trade finance and operations teams at commodity traders.
 
 > **Review criteria, not legal or banking advice.** The issuing bank's examiner and your own counsel decide. Check every finding against the original documents. The same line closes every report.
@@ -9,8 +11,6 @@
 ```sh
 python3 -m lc_checker examples/lead-silver-ore
 ```
-
-<!-- LIVE DEMO: add the workers.dev link here after `npx wrangler deploy` (see docs/deploy.md) -->
 
 ![Presentation check: 4 discrepancies, remedy and cost](docs/web-report.png)
 
