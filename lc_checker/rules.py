@@ -25,6 +25,19 @@ class Finding:
         return asdict(self)
 
 
+CURRENCY_WORDS = {"US DOLLAR": "USD", "EURO": "EUR", "POUND STERLING": "GBP", "SWISS FRANC": "CHF", "YUAN": "CNY", "RENMINBI": "CNY"}
+
+
+def currency_code(s, prefer=None):
+    """'US Dollars (USD)' -> 'USD'. The credit's own code wins when the text names it."""
+    up = (s or "").upper()
+    codes = re.findall(r"\b[A-Z]{3}\b", up)
+    if prefer and prefer in codes:
+        return prefer
+    words = next((c for w, c in CURRENCY_WORDS.items() if w in up), None)
+    return words or (codes[0] if codes else up[:3])
+
+
 def norm(s):
     return " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (s or "").upper()).split())
 
@@ -156,7 +169,7 @@ def invoice_basics(lc, docs):
     if not inv:
         return []
     out = []
-    if inv.get("currency") and inv["currency"].upper()[:3] != lc["currency"]:
+    if inv.get("currency") and currency_code(inv["currency"], lc["currency"]) != lc["currency"]:
         out.append(Finding("invoice_currency", DISCREPANCY, "Commercial invoice", "UCP 600 Art. 18(a)(iii)",
                            f"Invoice in {inv['currency']}; credit in {lc['currency']}.", f"Re-issue the invoice in {lc['currency']}."))
     if inv.get("made_out_to") and norm(lc["applicant"]) not in norm(inv["made_out_to"]):
@@ -304,7 +317,8 @@ def on_board_and_charter(lc, docs):
         out.append(Finding("charter_party", DISCREPANCY, "Bill of lading", "UCP 600 Art. 20(a)(vi), 22",
                            "B/L says it is subject to a charter party; the credit asks for an ocean B/L (Art. 20).",
                            "Obtain a liner B/L, or ask the applicant to amend 46A to accept a charter party B/L (Art. 22)."))
-    return out or [Finding("on_board", OK, "Bill of lading", "UCP 600 Art. 20(a)(ii), (vi)", "Shipped on board, not subject to a charter party.")]
+    cp = "charter party B/L allowed by 46A" if allows_cp else "not subject to a charter party"
+    return out or [Finding("on_board", OK, "Bill of lading", "UCP 600 Art. 20(a)(ii), (vi)", f"Shipped on board, {cp}.")]
 
 
 def concentrate_math(lc, docs):
@@ -356,7 +370,8 @@ def bill_of_lading(lc, docs):
         out.append(Finding("bl_clean", DISCREPANCY, "Bill of lading", "UCP 600 Art. 27",
                            f"B/L carries a clause about the goods' condition (\"{dirty.group(0)}\"): not a clean transport document.",
                            "Obtain a clean B/L; resolve the cargo condition with the carrier first."))
-    return out or [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", "Clean, consigned to order, freight prepaid.")]
+    checked = ["clean"] + (["consigned to order"] if "ORDER" in req else []) + (["freight prepaid"] if "FREIGHT PREPAID" in req else [])
+    return out or [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", ", ".join(checked).capitalize() + ".")]
 
 
 def insurance(lc, docs):
@@ -365,15 +380,17 @@ def insurance(lc, docs):
         return []
     out = []
     inv = by_kind(docs).get("commercial_invoice") or {}
-    ccy = (ins.get("insured_currency") or ins.get("currency") or lc["currency"]).upper()[:3]
+    ccy = currency_code(ins.get("insured_currency") or ins.get("currency") or lc["currency"], lc["currency"])
     if ccy != lc["currency"]:
         out.append(Finding("insurance_currency", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(f)(i)",
                            f"Insured in {ccy}; credit in {lc['currency']}.", f"Re-issue the cover in {lc['currency']}."))
-    # 28(f)(ii): 110% of CIF value; if not determinable, the greater of amount drawn or gross invoice value.
-    base = inv.get("gross_value") or 0
-    base_label = "gross CIF value on the invoice"
-    if inv.get("amount") and inv["amount"] > base:
-        base, base_label = inv["amount"], "amount drawn"
+    # 28(f)(ii): 110% of the CIF value; only if it cannot be determined, the greater of amount drawn and gross invoice value.
+    if inv.get("gross_value") and lc.get("incoterm") in ("CIF", "CIP"):
+        base, base_label = inv["gross_value"], "gross CIF value on the invoice"
+    else:
+        base, base_label = max(inv.get("gross_value") or 0, inv.get("amount") or 0), "greater of amount drawn and gross invoice value"
+        if inv.get("amount") and inv["amount"] < (inv.get("gross_value") or 0):
+            base_label = "gross invoice value"
     pct = 1.10
     m = re.search(r"(\d{3})\s*(?:PCT|%)", lc["required_docs"].get("insurance", {}).get("text", "").upper())
     if m:

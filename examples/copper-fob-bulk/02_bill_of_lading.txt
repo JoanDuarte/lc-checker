@@ -1,0 +1,23 @@
+SYNTHETIC SAMPLE - NOT A REAL DOCUMENT
+BILL OF LADING - TO BE USED WITH CHARTER PARTIES
+
+B/L No: ADW-CAL-0042
+Issued by: MASTER OF MV ANDEAN DAWN, as carrier
+Shipper: ANDES FICTIONAL MINING S.A.C.
+Consignee: TO ORDER
+Notify party: BALTIC FICTIVE SMELTERS OY, Pori, Finland
+L/C No: LC-SAMPLE-261103
+
+Vessel: MV ANDEAN DAWN
+Port of loading: Callao, Peru
+Port of discharge: Pori, Finland
+Shipped on board date: 2026-12-06
+
+Description: 2,045.300 WMT copper concentrate in bulk
+Gross weight (kg): 2,045,300
+Freight: PAYABLE AS PER CHARTER PARTY DATED 2026-11-20
+Clean on board.
+
+Number of original B/Ls: 3 (three)
+Originals: 3
+Endorsed in blank by the shipper.

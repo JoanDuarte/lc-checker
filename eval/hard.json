@@ -1,0 +1,14 @@
+{
+  "_about": "Hard cases written AFTER the first evaluation run, to show where the rules stop. They are scored and published but deliberately not fixed yet; each says what a correct checker does.",
+  "cases": [
+    {"id": "hard-port-misspelled", "base": "lead-silver-ore",
+     "edits": [["02_bill_of_lading.txt", "Port of discharge: Shanghai, China", "Port of discharge: Shangai, China"]],
+     "expect": [], "why": "ISBP 821 A23: a misspelling that does not change the meaning is not a discrepancy. The port rule matches the name literally and flags it."},
+    {"id": "hard-insurance-cover-note", "base": "lead-silver-ore",
+     "edits": [["06_insurance_certificate.txt", "MARINE CARGO INSURANCE CERTIFICATE", "MARINE CARGO INSURANCE COVER NOTE"]],
+     "expect": [["insurance_document_type", "Insurance certificate"]], "why": "UCP 600 Art. 28(c): cover notes are not accepted. No rule checks the type of insurance document."},
+    {"id": "hard-invoice-unsigned", "base": "lead-silver-ore",
+     "edits": [["01_commercial_invoice.txt", "Signed: for KESTREL RIDGE RESOURCES (PTY) LTD", ""]],
+     "expect": [["invoice_signature", "Commercial invoice"]], "why": "46A asks for a SIGNED invoice (Art. 18(a)(iv) does not require a signature, but the credit does). No rule checks signatures."}
+  ]
+}

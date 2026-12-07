@@ -1,0 +1,24 @@
+SYNTHETIC SAMPLE - NOT A REAL DOCUMENT
+PROVISIONAL COMMERCIAL INVOICE
+
+Invoice No: AFM-INV-2026-118
+Invoice date: 2026-12-08
+Issued by: ANDES FICTIONAL MINING S.A.C., Lima, Peru
+Buyer: BALTIC FICTIVE SMELTERS OY, Pori, Finland
+L/C No: LC-SAMPLE-261103
+Contract No: AFM-BFS-2026-07
+Vessel: MV ANDEAN DAWN
+
+Description of goods: COPPER CONCENTRATE
+Incoterm: FOB Callao, Peru (Incoterms 2020)
+
+Quantity (WMT): 2,045.300
+Moisture: 8.50%
+Net dry weight: 1,871.450 DMT
+Provisional price: USD 2,250.00 per DMT (Cu 25.40 PCT, per certificate of quality)
+Currency: USD
+Gross provisional value: USD 4,210,762.50
+Amount payable: USD 3,789,686.25 (90% of gross provisional value)
+
+Originals: 3
+Signed: for ANDES FICTIONAL MINING S.A.C.
