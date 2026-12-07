@@ -59,8 +59,9 @@ def main(write=True):
         found = [f for f in r["findings"] if f["severity"] == "discrepancy"]
         tp, missed, extra = score(found, expected)
         rows.append((kind, cid, expected, missed, extra))
+        hard.update(tp=len(tp), fn=len(missed), fp=len(extra), cases=1, exact=int(not missed and not extra))  # all cases
         if kind == "hard":
-            hard.update(cases=1, right=int(not missed and not extra))
+            hard.update(hard_cases=1, right=int(not missed and not extra))
             continue
         for rule, _ in tp:
             per_rule[rule]["tp"] += 1
@@ -74,6 +75,8 @@ def main(write=True):
 
     p = totals["tp"] / max(1, totals["tp"] + totals["fp"])
     rc = totals["tp"] / max(1, totals["tp"] + totals["fn"])
+    pa = hard["tp"] / max(1, hard["tp"] + hard["fp"])
+    ra = hard["tp"] / max(1, hard["tp"] + hard["fn"])
     lines = [
         "# Evaluation results",
         "",
@@ -81,17 +84,18 @@ def main(write=True):
         "`eval/bases.json` where it fits, the hand-written traps in `eval/traps.json`, and each clean base. A finding counts as correct",
         "when its rule and the document it names match an expected (rule, document) pair; any other discrepancy is a false positive.",
         "",
-        "| | value |",
-        "|---|---|",
-        f"| Cases | {totals['cases']} ({totals['planted_cases']} planted, {totals['trap_cases']} traps, {totals['clean_cases']} clean) |",
-        f"| Expected discrepancies | {totals['tp'] + totals['fn']} |",
-        f"| Precision | {p:.1%} ({totals['tp']} of {totals['tp'] + totals['fp']} flagged were expected) |",
-        f"| Recall | {rc:.1%} ({totals['tp']} of {totals['tp'] + totals['fn']} expected were flagged) |",
-        f"| Cases exactly right | {totals['exact']} / {totals['cases']} |",
-        f"| Traps with no false alarm | {totals['trap_exact']} / {totals['trap_cases']} |",
+        "| | all cases, including the 3 hard ones | without the hard cases |",
+        "|---|---|---|",
+        f"| Cases exactly right | **{hard['exact']} / {hard['cases']}** | {totals['exact']} / {totals['cases']} |",
+        f"| Precision | **{pa:.1%}** ({hard['tp']} of {hard['tp'] + hard['fp']} flagged were expected) | {p:.1%} ({totals['tp']} of {totals['tp'] + totals['fp']}) |",
+        f"| Recall | **{ra:.1%}** ({hard['tp']} of {hard['tp'] + hard['fn']} expected were flagged) | {rc:.1%} ({totals['tp']} of {totals['tp'] + totals['fn']}) |",
+        f"| Traps with no false alarm | {totals['trap_exact']} / {totals['trap_cases']} | |",
         "",
-        f"**Hard cases (known limits, not in the numbers above): {hard['right']} of {hard['cases']} handled.** "
-        "They were written after the first run to show where the rules stop; see `eval/hard.json`.",
+        f"Cases: {totals['cases']} regular cases ({totals['planted_cases']} planted, {totals['trap_cases']} traps, "
+        f"{totals['clean_cases']} clean) plus {hard['hard_cases']} hard cases written after the first run to show where the rules stop "
+        f"({hard['right']} of {hard['hard_cases']} handled; see `eval/hard.json`). What it misses: a misspelt port it flags although "
+        "ISBP 821 A23 tolerates it (names are matched literally), and an insurance cover note or an unsigned invoice it lets through "
+        "(no rule checks the document type or signatures).",
         "",
         "**First run (before fixes): precision 96.8%, recall 100%, 68/70 cases exact.** The two false alarms were real bugs, "
         "both fixed: insurance cover was priced on the amount drawn instead of the CIF value (Art. 28(f)(ii)), and "

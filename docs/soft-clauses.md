@@ -47,7 +47,7 @@ Qué revisa `lc-checker review` sobre un **MT700 en borrador**, desde el lado de
 | C9 `no-confirmation` | 49 WITHOUT | Riesgo banco y país emisor sin cubrir; depende del banco | Nota | `PLEASE ADD YOUR CONFIRMATION` (o confirmación silenciosa) |
 | C10 `partial-shipment` | 43P prohibido con una cantidad que no entra en un buque (⚙ más de 60.000 t) o que carga en varios contenedores o buques | Un embarque partido es discrepancia (varios contenedores en un mismo buque y viaje no lo son, art. 31(b), pero el riesgo es la lectura del banco) | Negociar | `43P: ALLOWED.` |
 | C11 `transhipment-containers` | 43T prohibido con carga en contenedores | El art. 20(c)(ii) lo permite si todo el viaje va en un solo B/L, pero conviene pedir que se borre | Negociar | `43T: ALLOWED.` |
-| C12 `origin-issuer` | Certificado de origen emitido por una cámara o autoridad que no nombra el país de carga | Puede no existir o no emitir ahí | Nota | `CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.` |
+| C12 `origin-issuer` | Certificado de origen emitido por una cámara o autoridad que no nombra ni el país de carga ni el país de origen de 45A (origen en tránsito, como Malawi por Durban, es normal y no salta) | Puede no existir o no emitir ahí | Nota | `CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.` |
 
 ## D. Carta contra contrato (si hay `contract.txt`)
 
@@ -71,4 +71,3 @@ Las respondió Alfred, por delegación de Joan. Ya están aplicadas en `lc_check
 
 Nota sobre la muestra: el MT700 emitido de `examples/lead-silver-ore` tiene 43P y 43T prohibidos con 5 contenedores, así que la revisión ahora da Negociar (C10 y C11), no Aceptable.
 
-Observación para revisar: C12 sale cuando el emisor no nombra el país de carga. En la muestra, la mercadería es de origen Malawi y carga en Durban (tránsito): un certificado de la cámara de Malawi sería legítimo y aun así sale como Nota. Si conviene, se puede aceptar también el país de origen de 45A.

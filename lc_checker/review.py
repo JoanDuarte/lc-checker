@@ -287,12 +287,15 @@ def origin_issuer(lc, t):
         if not m or not loading:
             continue
         issuer, country = m.group(1), loading[-1]
-        if country in issuer or "BENEFICIARY" in issuer or "INDEPENDENT" in issuer:
+        origin = re.search(r"(?m)^\s*(?:COUNTRY OF )?ORIGIN:?\s+(.+?)\s*$", t.get("45A", "").upper())
+        origin_words = origin.group(1).replace(",", " ").split() if origin else []
+        if (country in issuer or "BENEFICIARY" in issuer or "INDEPENDENT" in issuer
+                or (origin_words and origin_words[-1] in issuer)):  # issued in the 45A origin country (cargo in transit): normal
             continue
-        return [Risk("C12 origin-issuer", NOTE, tag, "Certificate of origin from a named body outside the loading country", quote(item),
-                     f"Issuer \"{issuer.title()}\" does not name {' '.join(loading[-2:]).title()}, the loading country. "
+        return [Risk("C12 origin-issuer", NOTE, tag, "Certificate of origin from a body outside the loading and origin countries", quote(item),
+                     f"Issuer \"{issuer.title()}\" names neither {' '.join(loading[-2:]).title()}, the loading country, nor the origin in 45A. "
                      "Confirm the body exists and issues certificates there before accepting.",
-                     "CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.")]
+                     "CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF ORIGIN OR OF LOADING.")]
     return []
 
 

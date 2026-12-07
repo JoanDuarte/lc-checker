@@ -84,15 +84,16 @@ It exposes three tools over stdio: `review_lc_draft`, `apply_amendments` and `ch
 
 ## Evaluation
 
-`python eval/run.py` writes [eval/results.md](eval/results.md). It runs 35 mutations applied to two base cases (CIF containers, and FOB bulk under a charter party), 12 hand-written traps where a careless checker would raise a false alarm, and the two clean bases.
+`python eval/run.py` writes [eval/results.md](eval/results.md). It runs 35 mutations applied to two base cases (CIF containers, and FOB bulk under a charter party), 12 hand-written traps where a careless checker would raise a false alarm, the two clean bases, and 3 hard cases written after the first run to show where the rules stop.
 
 | | rules only |
 |---|---|
-| Cases | 70 (56 planted, 12 traps, 2 clean) |
-| Precision / recall | 100% / 100% (61 expected discrepancies) |
-| Traps with no false alarm | 12 / 12 |
-| First run, before fixes | precision 96.8%: two real bugs, both fixed |
-| Hard cases (known limits) | 0 of 3: misspelled port, insurance cover note, unsigned invoice |
+| **Cases exactly right** | **70 of 73**, including the 3 hard cases |
+| Precision / recall, all 73 | 98.4% / 96.8% |
+| Without the 3 hard cases | 70 of 70, 100% / 100% (and 12 of 12 traps with no false alarm) |
+| First run, before fixes | 68 of 70: two real bugs, both fixed |
+
+What it gets wrong, and why: it flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, because it matches names literally. It also lets an insurance cover note and an unsigned invoice through, because no rule checks the type of document or signatures.
 
 The cases are synthetic and written by the author of the rules. The numbers measure coverage and catch regressions; they are not an accuracy figure on real presentations.
 

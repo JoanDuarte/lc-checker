@@ -107,7 +107,9 @@ class SingleChecks(unittest.TestCase):
         self.assertFalse(self.flagged(with_tag(FINAL, "43P", "ALLOWED"), "C10"))
 
     def test_origin_issuer(self):
-        self.assertTrue(self.flagged(FINAL.replace("+PACKING LIST", "+CERTIFICATE OF ORIGIN ISSUED BY THE CHAMBER OF COMMERCE OF MALAWI.\n+PACKING LIST"), "C12"))
+        coo = lambda body: FINAL.replace("+PACKING LIST", f"+CERTIFICATE OF ORIGIN ISSUED BY {body}.\n+PACKING LIST")
+        self.assertFalse(self.flagged(coo("THE CHAMBER OF COMMERCE OF MALAWI"), "C12"))   # 45A origin Malawi, in transit via Durban
+        self.assertTrue(self.flagged(coo("THE CHAMBER OF COMMERCE OF ZAMBIA"), "C12"))
         self.assertFalse(self.flagged(FINAL.replace("+PACKING LIST", "+CERTIFICATE OF ORIGIN ISSUED BY THE CHAMBER OF COMMERCE OF SOUTH AFRICA.\n+PACKING LIST"), "C12"))
 
     def test_charter_party_refused_for_bulk(self):
