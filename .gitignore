@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 docs/_video/
+*.egg-info/
+uv.lock

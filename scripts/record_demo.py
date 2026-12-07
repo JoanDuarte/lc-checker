@@ -1,4 +1,4 @@
-"""Record the demo: docs/demo.mp4, docs/web-report.png, docs/cli-report.png.
+"""Record the demo: docs/demo.mp4, docs/cli-demo.gif, docs/web-report.png, docs/cli-report.png.
 
 uv run --with playwright python scripts/record_demo.py   (uses the installed Google Chrome; needs ffmpeg)
 """
@@ -41,7 +41,7 @@ def main():
     sample = sorted((ROOT / "examples/lead-silver-ore").glob("*.txt"))
     report = check(sample[0].read_text(), [(p.name, p.read_text()) for p in sample[1:]], use_llm=False)
     cli = "$ python -m lc_checker examples/lead-silver-ore\n\n" + render(report, color=True)
-    term = f"""<html><body style="margin:0;background:#0d1117">
+    term = f"""<html style="background:#0d1117"><body style="margin:0;background:#0d1117">
 <pre style="margin:0;padding:24px 28px;font:14px/1.5 Menlo,monospace;color:#e6edf3;white-space:pre-wrap">{ansi_to_html(cli)}</pre></body></html>"""
 
     vids = DOCS / "_video"
@@ -51,6 +51,36 @@ def main():
         page.set_content(term)
         page.screenshot(path=str(DOCS / "cli-report.png"), full_page=True)
         page.close()
+
+        # CLI screencast: type the command, then print the report line by line.
+        # Screenshots per frame + ffmpeg concat (Playwright video pads the frame with grey).
+        cmd = "$ lc-checker examples/lead-silver-ore"
+        lines = ansi_to_html(render(report, color=True)).split("\n")
+        frames = vids / "cli"
+        frames.mkdir(parents=True, exist_ok=True)
+        page = browser.new_page(viewport={"width": 1100, "height": 720})
+        page.set_content(term.replace(ansi_to_html(cli), ""))
+        pre = page.locator("pre")
+        shots = []
+
+        def shot(seconds):
+            path = frames / f"{len(shots):04d}.png"
+            page.screenshot(path=str(path))
+            shots.append((path, seconds))
+
+        shot(0.6)
+        for i in range(1, len(cmd) + 1):
+            pre.evaluate("(el, t) => el.textContent = t", cmd[:i] + "\u2588")
+            shot(0.05)
+        shot(0.5)
+        pre.evaluate("(el, t) => el.textContent = t", cmd + "\n\n")
+        for line in lines:
+            pre.evaluate("(el, h) => el.insertAdjacentHTML('beforeend', h + '\\n')", line)
+            shot(0.11)
+        shot(4.0)
+        page.close()
+        concat = frames / "list.txt"
+        concat.write_text("".join(f"file '{f}'\nduration {d}\n" for f, d in shots) + f"file '{shots[-1][0]}'\n")
 
         ctx = browser.new_context(viewport={"width": 1280, "height": 800}, record_video_dir=str(vids),
                                   record_video_size={"width": 1280, "height": 800}, color_scheme="light")
@@ -81,8 +111,11 @@ def main():
 
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", video, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", str(DOCS / "demo.mp4")], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-vf",
+                    "fps=10,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+                    str(DOCS / "cli-demo.gif")], check=True)
     shutil.rmtree(vids)
-    print("wrote", *(DOCS / n for n in ("demo.mp4", "web-report.png", "cli-report.png")))
+    print("wrote", *(DOCS / n for n in ("demo.mp4", "cli-demo.gif", "web-report.png", "cli-report.png")))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lc-checker"
+version = "0.1.0"
+description = "Check shipping documents against an MT700 letter of credit (UCP 600 / ISBP 821) before presenting them to the bank."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []  # rules engine, CLI and web demo are stdlib only
+
+[project.optional-dependencies]
+claude = ["anthropic>=2.17"]              # PDF / free-text extraction and Art. 14(e) description review
+demo = ["playwright"]                 # scripts/record_demo.py (screenshots + video)
+
+[project.scripts]
+lc-checker = "lc_checker.__main__:main"
+lc-checker-web = "lc_checker.web:main"
+
+[tool.setuptools]
+packages = ["lc_checker"]
+
+[tool.setuptools.package-data]
+lc_checker = ["index.html"]
