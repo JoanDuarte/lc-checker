@@ -1,0 +1,69 @@
+1
+00:00:00,600 --> 00:00:05,600
+Durban to Shanghai: three hundred thousand
+dollars of lead and silver ore, on a letter of credit.
+
+2
+00:00:05,760 --> 00:00:07,100
+A synthetic sample.
+
+3
+00:00:07,240 --> 00:00:09,900
+Verdict first: the bank would refuse these documents.
+
+4
+00:00:10,840 --> 00:00:13,400
+Four checks failed; sixteen passed.
+
+5
+00:00:13,800 --> 00:00:17,600
+Each failure names the document, the field, and the UCP 600 article.
+
+6
+00:00:21,200 --> 00:00:24,550
+Take the port. Field forty-four F says Shanghai.
+
+7
+00:00:24,840 --> 00:00:27,650
+Line thirteen of the bill of lading says Tianjin Xingang.
+
+8
+00:00:27,700 --> 00:00:30,600
+The carrier re-issues it: about five days.
+
+9
+00:00:32,620 --> 00:00:34,700
+It could have been caught at the draft.
+
+10
+00:00:34,760 --> 00:00:39,400
+A quality certificate needs the buyer's countersignature: if they don't sign, you can't draw.
+
+11
+00:00:39,460 --> 00:00:41,300
+Here is the amendment to ask for.
+
+12
+00:00:44,980 --> 00:00:49,100
+Amendments apply in order, and a pending one shows what accepting it would change.
+
+13
+00:00:52,200 --> 00:00:53,700
+Then the decision.
+
+14
+00:00:54,230 --> 00:00:59,450
+Presenting as it is costs about seven hundred and thirty-seven
+dollars, and gives the buyer four reasons to refuse.
+
+15
+00:00:59,680 --> 00:01:03,000
+Fixing first costs about twelve hundred, and still needs one waiver.
+
+16
+00:01:04,720 --> 00:01:06,850
+It's a pre-check, not legal advice.
+
+17
+00:01:06,920 --> 00:01:08,800
+Fix the credit before you accept it.
