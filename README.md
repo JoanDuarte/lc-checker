@@ -143,7 +143,9 @@ Also:
 - the pages send CSP, `frame-ancestors 'none'` and `nosniff`;
 - the MCP tools validate their arguments against their schemas.
 
-The remote MCP accepts only RS256 tokens from the configured issuer and audience. [tests/test_remote.py](tests/test_remote.py) covers the rejections: forged signature, `alg: none`, HS256 signed with the public key, expired, wrong audience, IdP down, no role, and a cross-site `Origin`. When it isn't configured, it fails closed.
+The remote MCP accepts only RS256 tokens from the configured issuer and audience. [tests/test_remote.py](tests/test_remote.py) covers the rejections: forged signature, `alg: none`, HS256 signed with the public key, expired, wrong audience, IdP down, no role, and a cross-site `Origin`.
+
+**Compatibility mode:** without OIDC (`MCP_ISSUER` and `MCP_AUDIENCE`), `/mcp` and its OAuth metadata are disabled and answer 503 with a message pointing to the stdio server; that is how the public demo runs until Entra is registered.
 
 ## 7. Run it
 
@@ -189,7 +191,7 @@ claude mcp add lc-checker -- python3 -m lc_checker.mcp
 
 In Claude, go to Settings → Connectors → Add custom connector, enter `https://<host>/mcp`, and put the client ID and secret from Entra under Advanced settings. To try it without an IdP, `scripts/dev_idp.py` runs a throwaway OIDC provider that prints reader and admin tokens; see [docs/mcp-auth.md](docs/mcp-auth.md#testing-without-an-idp).
 
-**Status of the live demo:** company sign-in (OAuth with Entra ID) is in the code and tested locally, but the public demo still runs the previous version and does not serve `/mcp` yet. Until the app is registered in Entra, use the stdio server or deploy your own Worker or Docker image; the demo will switch to Entra sign-in after that.
+**Status of the live demo:** company sign-in (OAuth with Entra ID) is in the code and tested locally, but OIDC is not configured on the public demo, so its `/mcp` is disabled (503 with an explanation). Until the app is registered in Entra, use the stdio server or deploy your own Worker or Docker image; the demo will switch to Entra sign-in after that.
 
 ### Docker and Cloudflare
 

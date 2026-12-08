@@ -29,8 +29,8 @@ publishes metadata that points MCP clients at the IdP.
     though Entra does PKCE with S256.
   - Sign-in still goes straight from the browser to the IdP, and the IdP still signs the tokens. No authorization
     codes, tokens or client secrets pass through this server.
-- **It fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers `503`. If the IdP's keys can't be
-  fetched, the request gets `401`.
+- **It fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` and its OAuth metadata answer `503` with a message saying the remote
+  MCP is disabled. If the IdP's keys can't be fetched, the request gets `401`.
 - **Rate limits apply per signed-in user.** The Worker allows 30 calls a minute per user (the hash of issuer and
   subject). Keying by IP would not work here: claude.ai connectors call from Anthropic's servers, so a whole company
   would share one budget. Refused tokens are counted per IP, so random tokens don't buy fresh budgets.

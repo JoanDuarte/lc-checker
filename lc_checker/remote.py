@@ -68,6 +68,15 @@ def status(cfg, extra):
             **extra}
 
 
+def configured(cfg):
+    """OIDC issuer + audience, or the dev token on LC_ENV=dev. Anything else: the remote MCP is off (fails closed)."""
+    return bool(cfg.get("MCP_ISSUER") and cfg.get("MCP_AUDIENCE")) or bool(cfg.get("MCP_DEV_TOKEN") and cfg.get("LC_ENV") == "dev")
+
+
+DISABLED = ("remote MCP is disabled on this server: sign-in (OIDC: MCP_ISSUER and MCP_AUDIENCE) is not configured. "
+            "Use the stdio server (python3 -m lc_checker.mcp) or see docs/mcp-auth.md")
+
+
 def rpc_error(mid, code, message, http=200, **fields):
     return Reply(http, {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}, **fields)
 
@@ -75,6 +84,8 @@ def rpc_error(mid, code, message, http=200, **fields):
 async def handle(method, path, headers, body, cfg, fetch_json, base, extra_status=None, limit=None):
     """One HTTP request -> Reply. headers: lower-cased dict; body: str; base: e.g. https://lc-checker.example.com.
     limit: optional async (user ref or None) -> bool, the rate limiter; None for a refused token (count it per IP)."""
+    if (path == "/mcp" or path in METADATA_PATHS) and not configured(cfg):  # every MCP route, so nothing advertises it
+        return Reply(503, {"error": DISABLED}, outcome="not_configured")
     if path == AS_PATH:
         if not cfg.get("MCP_ISSUER"):
             return Reply(404, {"error": "no identity provider configured"}, outcome="not_configured")
@@ -92,8 +103,6 @@ async def handle(method, path, headers, body, cfg, fetch_json, base, extra_statu
     origin = headers.get("origin")
     if origin and origin.rstrip("/") != base:  # MCP spec: reject cross-site browser calls (DNS rebinding)
         return Reply(403, {"error": "origin not allowed"}, outcome="forbidden")
-    if not (cfg.get("MCP_ISSUER") and cfg.get("MCP_AUDIENCE")) and not (cfg.get("MCP_DEV_TOKEN") and cfg.get("LC_ENV") == "dev"):
-        return Reply(503, {"error": "MCP authentication is not configured on this server (see docs/mcp-auth.md)"}, outcome="not_configured")
 
     challenge = f'Bearer resource_metadata="{base}{METADATA_PATHS[1]}"'
     try:

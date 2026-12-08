@@ -101,6 +101,23 @@ class Tokens(unittest.TestCase):
         self.assertEqual(call(dev, cfg={"MCP_DEV_TOKEN": dev, "LC_ENV": "dev"}).status, 200)
         self.assertEqual(call("x" * 8, cfg={"MCP_DEV_TOKEN": "x" * 8, "LC_ENV": "dev"}).status, 401)  # too short to count
 
+    def test_disabled_without_oidc(self):
+        """Production without MCP_ISSUER/MCP_AUDIENCE: every MCP route says it is off, with or without a token."""
+        for method, path, token in [("POST", "/mcp", tok()), ("POST", "/mcp", None), ("GET", "/mcp", None),
+                                    *[("GET", p, None) for p in remote.METADATA_PATHS]]:
+            r = call(token, cfg={"MCP_ISSUER": ISS}, method=method, path=path)  # half-configured counts as off
+            self.assertEqual((r.status, r.body["error"]), (503, remote.DISABLED), path)
+            self.assertNotIn("WWW-Authenticate", r.headers)
+        self.assertEqual(call(path="/api/check", cfg={}).status, 404)  # not an MCP route: untouched
+
+    def test_enabled_with_oidc(self):
+        """Configured: bearer tokens from the IdP work, no token gets the OAuth challenge, metadata names the IdP."""
+        self.assertEqual(call(tok()).status, 200)
+        r = call()
+        self.assertEqual(r.status, 401)
+        self.assertIn("resource_metadata", r.headers["WWW-Authenticate"])
+        self.assertEqual(call(path=remote.METADATA_PATHS[1], method="GET").body["authorization_servers"], [BASE])
+
     def test_idp_down(self):
         async def down(url):
             raise OSError("connection refused")
@@ -176,7 +193,9 @@ class Transport(unittest.TestCase):
             raise OSError
         auth._jwks.clear()
         self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", cfg, down, BASE)).status, 502)
-        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {}, down, BASE)).status, 404)
+        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {}, down, BASE)).status, 503)  # MCP off
+        dev = {"MCP_DEV_TOKEN": "d" * 40, "LC_ENV": "dev"}  # on, but no IdP to point at
+        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", dev, down, BASE)).status, 404)
 
     def test_tool_call_logs_verdict_not_documents(self):
         draft = (EX / "lead-silver-ore-draft" / "00_mt700_draft.txt").read_text()
