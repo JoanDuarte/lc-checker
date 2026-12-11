@@ -13,7 +13,7 @@ from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_numbe
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
 DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
               "Check every finding against the original documents.")
-# Thresholds validated with the desk (docs/soft-clauses.md, answers of 2026-12-07); change them here.
+# Thresholds reviewed by Joan Duarte against UCP 600 / ISBP 821 (docs/soft-clauses.md); change them here.
 PRESENTATION_NEGOTIATE_BELOW = 14  # B2: field 48 under this many days -> negotiate (UCP 600 Art. 14(c) default is 21)
 PRESENTATION_AMEND_BELOW = 7       # B2: under this -> amend
 COPY_SET_MIN_BANKING_DAYS = 3      # B6: beneficiary's certificate of sending copies to the applicant

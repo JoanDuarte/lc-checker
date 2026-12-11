@@ -9,6 +9,8 @@ lc-checker reads a letter of credit the way an operations desk does: verdict fir
 
 [![Case file for the sample credit: verdict DISCREPANT with 4 reasons. Field 48, the cover letter is presented 25 days after shipment where 21 are allowed. Field 44F, line 13 of the bill of lading says Tianjin Xingang where the credit says Shanghai. Field 45A, the invoice describes the goods differently. Field 46A, insurance is under 110% of CIF. Present as-is about USD 737, fix first about USD 1,211.](docs/case-file.png)](https://lc-checker.joanduarte.workers.dev)
 
+<!-- VIDEO: paste the github.com/user-attachments/assets/... URL of docs/demo.mp4 on the empty line below, alone on its line, so GitHub shows an inline player. -->
+
 **[Watch the 70-second walkthrough](docs/demo.mp4)**: the verdict, the exact line that fails, the draft, the amendments and the cost table. Narrated by Joan Duarte (AI voice clone).
 
 **[Try the live demo](https://lc-checker.joanduarte.workers.dev)**: click "Load sample case", or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is off there.
@@ -103,6 +105,13 @@ python3 -m lc_checker examples/lead-silver-ore          # check the sample prese
 python3 -m lc_checker review examples/lead-silver-ore-draft
 ```
 
+## How this was built
+
+Built with Claude Code: nearly every commit carries a `Co-Authored-By: Claude` trailer. The history is compressed and left as it is: "Day 1" to "Day 7" are the phases of a 7-day plan (commit `b856fc4`), not calendar days, and all were committed on 7 December 2026 between 11:57 and 12:27.
+
+- **Reviewed:** the 30 draft checks were reviewed by Joan against UCP 600 / ISBP 821 ([docs/soft-clauses.md](docs/soft-clauses.md#review-decisions-2026-12-07)).
+- **Validated** with 12 trap cases written before the evaluation harness, the 73-case evaluation, a PDF run against a live model, and a deliberate attack on the public demo after launch; each finding has a test.
+
 ## Honest limits
 
 - **A pre-check, not a legal opinion.** The examiner decides; check every finding against the originals.
@@ -110,7 +119,7 @@ python3 -m lc_checker review examples/lead-silver-ore-draft
 - **Text input is semi-structured** (`Label: value`); scans need the optional AI path. The samples are synthetic and the cost figures are defaults to replace with your bank's.
 - Full list in [docs/engineering.md](docs/engineering.md#honest-limits).
 
-## 11. Reference: the 20 presentation checks
+## Reference: the 20 presentation checks
 
 Each check returns `discrepancy`, `review`, `not_checked` (input missing; it never silently passes) or `ok`.
 

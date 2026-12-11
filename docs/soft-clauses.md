@@ -1,73 +1,72 @@
-# Revisión del borrador: lista validada
+# Draft review: the checklist
 
-> Validada el 2026-12-07 (respuestas de Alfred, por delegación de Joan; ver el final). Son criterios de revisión, no asesoramiento legal ni bancario.
+> Reviewed by Joan Duarte against UCP 600 / ISBP 821; the decisions are at the end. These are review criteria, not legal or banking advice.
 
-Qué revisa `lc-checker review` sobre un **MT700 en borrador**, desde el lado del vendedor (el trader). Cada punto tiene:
+What `lc-checker review` checks in a **draft MT700**, from the seller's (the trader's) side. Each item has:
 
-- **Severidad:** **Enmendar** (no aceptar la carta así), **Negociar** (pedir el cambio, pero se puede vivir con él) o **Nota** (tenerlo presente).
-- **Detección:** cómo lo encuentra el código, siempre con reglas deterministas y sin LLM.
-- **Enmienda propuesta:** el texto en inglés, listo para pedirle al comprador.
+- **Severity:** **Amend** (do not accept the credit as drafted), **Negotiate** (ask for the change, but you can live with it) or **Note** (keep it in mind).
+- **Detection:** how the code finds it, always with deterministic rules and no LLM.
+- **Proposed amendment:** the text, ready to send to the buyer.
 
-## A. Soft clauses: el comprador controla si cobrás
+## A. Soft clauses: the buyer controls whether you get paid
 
-| id | Detecta | Por qué duele | Severidad | Enmienda propuesta |
+| id | Detects | Why it hurts | Severity | Proposed amendment |
 |---|---|---|---|---|
-| A1 `applicant-document` | 46A/47A pide un documento emitido, firmado, refrendado o aprobado por el ordenante ("signed by applicant", "countersigned by applicant", "issued by the buyer") | El comprador decide si cobrás: no firma y la carta no sirve | Enmendar | `DELETE <document>; REPLACE BY <document> ISSUED BY AN INDEPENDENT INSPECTION COMPANY AT THE LOADING PORT.` |
-| A2 `applicant-approval` | Pago, aceptación o cumplimiento "subject to" aprobación, aceptación o satisfacción del ordenante (de la mercadería, muestras o documentos) | Lo mismo que A1 por otra vía | Enmendar | `DELETE CLAUSE "<texto>" IN ITS ENTIRETY.` |
-| A3 `not-operative` | "Credit not operative until / will become operative upon" (aviso, enmienda, licencia, anticipo) | La carta existe pero no obliga a nadie | Enmendar | `CREDIT IS OPERATIVE FROM ITS DATE OF ISSUE. DELETE CLAUSE "<texto>".` |
-| A4 `nomination-by-amendment` | Buque, naviera, inspector o puerto "to be nominated / advised by applicant" o "by amendment" | Hasta que el comprador nomina, no podés cumplir | Enmendar | `VESSEL TO BE NOMINATED BY BENEFICIARY. ANY VESSEL ACCEPTABLE PROVIDED CLASSED 100A1 OR EQUIVALENT.` |
-| A5 `import-licence` | Sujeto a licencia o permiso de importación | Riesgo del comprador trasladado al vendedor | Enmendar | `DELETE REFERENCE TO IMPORT LICENCE. IMPORT LICENCE IS APPLICANT'S RESPONSIBILITY.` |
-| A6 `payment-on-arrival` | Pago contra arribo, despacho o inspección en destino ("upon arrival", "after customs clearance", "inspection at discharge port") | Convierte una carta a la vista en cobranza contra entrega | Enmendar | `PAYMENT AT SIGHT AGAINST PRESENTATION OF COMPLYING DOCUMENTS.` |
-| A7 `non-documentary` | Condición en 47A sin documento que la pruebe (por ejemplo, "vessel not older than 20 years") | El banco la ignora (art. 14(h)), pero si un documento muestra un dato en conflicto, es discrepancia | Nota | `CERTIFICATE FROM CARRIER/MASTER EVIDENCING <condición>` o pedir que se borre |
-| A8 `sanctions-discretion` | Cláusula de sanciones que deja pagar o no a discreción del banco ("reserves the right", "internal policy", "may refuse") | Convierte el compromiso del banco en una opción | Nota | `SANCTIONS CLAUSE TO APPLY ONLY TO SANCTIONS LAWS AND REGULATIONS BINDING ON THE ISSUING BANK.` |
+| A1 `applicant-document` | 46A/47A asks for a document issued, signed, countersigned or approved by the applicant ("signed by applicant", "countersigned by applicant", "issued by the buyer") | The buyer decides whether you get paid: if they don't sign, the credit is useless | Amend | `DELETE <document>; REPLACE BY <document> ISSUED BY AN INDEPENDENT INSPECTION COMPANY AT THE LOADING PORT.` |
+| A2 `applicant-approval` | Payment, acceptance or performance "subject to" the applicant's approval, acceptance or satisfaction (with the goods, samples or documents) | Same as A1 by another route | Amend | `DELETE CLAUSE "<text>" IN ITS ENTIRETY.` |
+| A3 `not-operative` | "Credit not operative until / will become operative upon" (an advice, amendment, licence or advance payment) | The credit exists but binds nobody | Amend | `CREDIT IS OPERATIVE FROM ITS DATE OF ISSUE. DELETE CLAUSE "<text>".` |
+| A4 `nomination-by-amendment` | Vessel, carrier, inspector or port "to be nominated / advised by applicant" or "by amendment" | Until the buyer nominates, you can't perform | Amend | `VESSEL TO BE NOMINATED BY BENEFICIARY. ANY VESSEL ACCEPTABLE PROVIDED CLASSED 100A1 OR EQUIVALENT.` |
+| A5 `import-licence` | Subject to an import licence or permit | The buyer's risk moved onto the seller | Amend | `DELETE REFERENCE TO IMPORT LICENCE. IMPORT LICENCE IS APPLICANT'S RESPONSIBILITY.` |
+| A6 `payment-on-arrival` | Payment on arrival, customs clearance or inspection at destination ("upon arrival", "after customs clearance", "inspection at discharge port") | Turns a sight credit into a collection against delivery | Amend | `PAYMENT AT SIGHT AGAINST PRESENTATION OF COMPLYING DOCUMENTS.` |
+| A7 `non-documentary` | A 47A condition with no document to evidence it (for example, "vessel not older than 20 years") | The bank disregards it (Art. 14(h)), but if a document shows conflicting data, it is a discrepancy | Note | `CERTIFICATE FROM CARRIER/MASTER EVIDENCING <condition>` or ask for it to be deleted |
+| A8 `sanctions-discretion` | A sanctions clause that leaves paying to the bank's discretion ("reserves the right", "internal policy", "may refuse") | Turns the bank's undertaking into an option | Note | `SANCTIONS CLAUSE TO APPLY ONLY TO SANCTIONS LAWS AND REGULATIONS BINDING ON THE ISSUING BANK.` |
 
-## B. Plazos que no cierran
+## B. Deadlines that don't add up
 
-| id | Detecta | Por qué duele | Severidad | Enmienda propuesta |
+| id | Detects | Why it hurts | Severity | Proposed amendment |
 |---|---|---|---|---|
-| B1 `expiry-gap` | 31D − 44C menor que el plazo de 48 | Si embarcás el último día, tenés menos días que los que dice 48 | Negociar | `EXTEND EXPIRY DATE TO <44C + 48 días>.` |
-| B2 `short-presentation` | Plazo de 48 menor a ⚙ **14 días** (el default del art. 14(c) es 21) | Certificados de inspección más courier de originales: muy justo | Negociar; **Enmendar** si es menor a ⚙ **7 días** | `DOCUMENTS TO BE PRESENTED WITHIN 21 DAYS AFTER SHIPMENT DATE.` |
-| B3 `expiry-abroad` | Lugar de vencimiento (31D) fuera del país del beneficiario y 41a disponible solo en el banco emisor | Los originales tienen que llegar físicamente al banco del comprador antes del vencimiento | Negociar | `CREDIT AVAILABLE WITH ANY BANK IN <país> BY NEGOTIATION. EXPIRY PLACE: <país>.` |
-| B4 `docs-after-arrival` | 46A pide documentos que solo existen después del arribo (peso o calidad en destino, factura final, outturn report) | No se pueden presentar dentro de 48 días del embarque | Enmendar; **Nota** si la carta tiene dos giros (provisorio del 90–95% contra documentos de carga y saldo contra factura final con su propio plazo de presentación, y el vencimiento deja al menos ese plazo después de 44C) | `CERTIFICATES OF WEIGHT AND QUALITY ISSUED AT LOADING PORT ARE FINAL FOR L/C PURPOSES.` |
-| B5 `laycan` (requiere contrato) | 44C anterior al fin del laycan del contrato | Embarque dentro del laycan, pero fuera de la carta | Enmendar | `LATEST SHIPMENT DATE: <fin de laycan>.` |
-| B6 `copy-set-deadline` | Certificado del beneficiario de envío de un juego no negociable al ordenante en menos de ⚙ **3 días hábiles** (en horas o días corridos, menos de 5, por el fin de semana) | Un día de atraso hace falso el certificado y la presentación discrepante | Negociar | `NON-NEGOTIABLE DOCUMENTS TO BE SENT TO THE APPLICANT WITHIN 5 BANKING DAYS AFTER SHIPMENT.` |
+| B1 `expiry-gap` | 31D − 44C shorter than the field 48 period | If you ship on the last day, you have fewer days than field 48 says | Negotiate | `EXTEND EXPIRY DATE TO <44C + 48 days>.` |
+| B2 `short-presentation` | Field 48 period under ⚙ **14 days** (the Art. 14(c) default is 21) | Inspection certificates plus couriering the originals: very tight | Negotiate; **Amend** if under ⚙ **7 days** | `DOCUMENTS TO BE PRESENTED WITHIN 21 DAYS AFTER SHIPMENT DATE.` |
+| B3 `expiry-abroad` | Place of expiry (31D) outside the beneficiary's country and 41a available only with the issuing bank | The originals must physically reach the buyer's bank before expiry | Negotiate | `CREDIT AVAILABLE WITH ANY BANK IN <country> BY NEGOTIATION. EXPIRY PLACE: <country>.` |
+| B4 `docs-after-arrival` | 46A asks for documents that only exist after arrival (weight or quality at destination, final invoice, outturn report) | They can't be presented within the field 48 days after shipment | Amend; **Note** if the credit has two drawings (a provisional 90–95% against loading documents and the balance against the final invoice with its own presentation period, and the expiry leaves at least that period after 44C) | `CERTIFICATES OF WEIGHT AND QUALITY ISSUED AT LOADING PORT ARE FINAL FOR L/C PURPOSES.` |
+| B5 `laycan` (needs the contract) | 44C earlier than the end of the contract laycan | Shipped within the laycan, but outside the credit | Amend | `LATEST SHIPMENT DATE: <end of laycan>.` |
+| B6 `copy-set-deadline` | Beneficiary's certificate of sending a non-negotiable set to the applicant within less than ⚙ **3 banking days** (in hours or calendar days, less than 5, because of the weekend) | One day late makes the certificate false and the presentation discrepant | Negotiate | `NON-NEGOTIABLE DOCUMENTS TO BE SENT TO THE APPLICANT WITHIN 5 BANKING DAYS AFTER SHIPMENT.` |
 
-## C. Incoherencias internas de la carta
+## C. Inconsistencies inside the credit
 
-| id | Detecta | Por qué duele | Severidad | Enmienda propuesta |
+| id | Detects | Why it hurts | Severity | Proposed amendment |
 |---|---|---|---|---|
-| C1 `tolerance-mismatch` | Tolerancia de cantidad en 45A (por ejemplo ±10%) mayor que la de monto en 39A | Si cargás +10%, no podés cobrar el excedente (art. 30) | Negociar | `AMOUNT TOLERANCE 39A: <x>/<x> TO MATCH QUANTITY TOLERANCE.` |
-| C2 `insurance-incoterm` | Certificado de seguro pedido en FOB, CFR, FCA o CPT | Seguro que no está en el precio | Negociar | `DELETE INSURANCE DOCUMENT; INSURANCE COVERED BY APPLICANT.` |
-| C3 `bl-to-applicant` | B/L consignado directo al ordenante, o un original enviado directo al ordenante | Perdés el control de la carga antes de cobrar | Enmendar | `B/L MADE OUT TO ORDER OF <banco emisor>. FULL SET TO BE PRESENTED TO BANK.` |
-| C4 `charter-party` | Granel ("in bulk") con charter party B/L excluido; **nunca** si la carga va en contenedores | La mayoría del granel viaja con charter party: el documento que vas a tener no sirve | Enmendar | `CHARTER PARTY BILLS OF LADING ACCEPTABLE.` |
-| C5 `third-party-docs` | "Third party documents not acceptable" con certificados de inspectores exigidos | Contradicción: el certificado lo emite un tercero | Enmendar | `THIRD PARTY DOCUMENTS ACCEPTABLE EXCEPT INVOICE.` |
-| C6 `draft-on-applicant` | 42a: girado contra el ordenante | El art. 6(c) lo prohíbe; el pago depende del comprador | Enmendar | `DRAFTS DRAWN ON ISSUING BANK.` |
-| C7 `not-irrevocable-or-ucp` | 40A distinto de IRREVOCABLE, o 40E sin UCP | Sin UCP 600 no aplica nada de lo que chequea el resto | Enmendar | `FORM: IRREVOCABLE. APPLICABLE RULES: UCP LATEST VERSION.` |
-| C8 `fees-and-charges` | Comisión de discrepancia en 47A y gastos (71D) a cargo del beneficiario | Alimenta el costo de presentar con errores (día 4) | Nota | — |
-| C9 `no-confirmation` | 49 WITHOUT | Riesgo banco y país emisor sin cubrir; depende del banco | Nota | `PLEASE ADD YOUR CONFIRMATION` (o confirmación silenciosa) |
-| C10 `partial-shipment` | 43P prohibido con una cantidad que no entra en un buque (⚙ más de 60.000 t) o que carga en varios contenedores o buques | Un embarque partido es discrepancia (varios contenedores en un mismo buque y viaje no lo son, art. 31(b), pero el riesgo es la lectura del banco) | Negociar | `43P: ALLOWED.` |
-| C11 `transhipment-containers` | 43T prohibido con carga en contenedores | El art. 20(c)(ii) lo permite si todo el viaje va en un solo B/L, pero conviene pedir que se borre | Negociar | `43T: ALLOWED.` |
-| C12 `origin-issuer` | Certificado de origen emitido por una cámara o autoridad que no nombra ni el país de carga ni el país de origen de 45A (origen en tránsito, como Malawi por Durban, es normal y no salta) | Puede no existir o no emitir ahí | Nota | `CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.` |
+| C1 `tolerance-mismatch` | Quantity tolerance in 45A (for example ±10%) larger than the amount tolerance in 39A | If you load +10%, you can't draw the excess (Art. 30) | Negotiate | `AMOUNT TOLERANCE 39A: <x>/<x> TO MATCH QUANTITY TOLERANCE.` |
+| C2 `insurance-incoterm` | Insurance certificate required under FOB, CFR, FCA or CPT | Insurance that isn't in the price | Negotiate | `DELETE INSURANCE DOCUMENT; INSURANCE COVERED BY APPLICANT.` |
+| C3 `bl-to-applicant` | B/L consigned straight to the applicant, or one original sent straight to the applicant | You lose control of the cargo before you are paid | Amend | `B/L MADE OUT TO ORDER OF <issuing bank>. FULL SET TO BE PRESENTED TO BANK.` |
+| C4 `charter-party` | Bulk cargo ("in bulk") with charter party B/Ls excluded; **never** if the cargo is containerised | Most bulk moves under a charter party: the document you will have is not acceptable | Amend | `CHARTER PARTY BILLS OF LADING ACCEPTABLE.` |
+| C5 `third-party-docs` | "Third party documents not acceptable" with inspection certificates required | Contradiction: the certificate is issued by a third party | Amend | `THIRD PARTY DOCUMENTS ACCEPTABLE EXCEPT INVOICE.` |
+| C6 `draft-on-applicant` | 42a: drafts drawn on the applicant | Art. 6(c) forbids it; payment depends on the buyer | Amend | `DRAFTS DRAWN ON ISSUING BANK.` |
+| C7 `not-irrevocable-or-ucp` | 40A other than IRREVOCABLE, or 40E without UCP | Without UCP 600, nothing the other checks rely on applies | Amend | `FORM: IRREVOCABLE. APPLICABLE RULES: UCP LATEST VERSION.` |
+| C8 `fees-and-charges` | Discrepancy fee in 47A and charges (71D) for the beneficiary's account | Feeds the cost of presenting with discrepancies | Note | — |
+| C9 `no-confirmation` | 49 WITHOUT | Issuing bank and country risk not covered; depends on the bank | Note | `PLEASE ADD YOUR CONFIRMATION` (or silent confirmation) |
+| C10 `partial-shipment` | 43P prohibited with a quantity that doesn't fit one vessel (⚙ over 60,000 t) or that loads in several containers or vessels | A split shipment is a discrepancy (several containers on the same vessel and voyage are not, Art. 31(b), but the risk is how the bank reads it) | Negotiate | `43P: ALLOWED.` |
+| C11 `transhipment-containers` | 43T prohibited with containerised cargo | Art. 20(c)(ii) allows it if the whole voyage is on one B/L, but it is worth asking for the prohibition to be deleted | Negotiate | `43T: ALLOWED.` |
+| C12 `origin-issuer` | Certificate of origin issued by a chamber or authority that names neither the country of loading nor the 45A country of origin (origin in transit, such as Malawi via Durban, is normal and does not trigger it) | It may not exist or may not issue there | Note | `CERTIFICATE OF ORIGIN ISSUED BY A CHAMBER OF COMMERCE OR COMPETENT AUTHORITY IN THE COUNTRY OF LOADING.` |
 
-## D. Carta contra contrato (si hay `contract.txt`)
+## D. Credit against the contract (when there is a `contract.txt`)
 
-| id | Detecta | Severidad |
+| id | Detects | Severity |
 |---|---|---|
-| D1 `contract-incoterm` | Incoterm de 45A distinto del contrato | Enmendar |
-| D2 `contract-ports` | 44E o 44F distintos del contrato | Enmendar |
-| D3 `contract-quantity` | Cantidad o tolerancia de 45A distintas del contrato | Enmendar |
-| D4 `contract-amount` | 32B + 39A no cubre % provisional × precio × cantidad máxima del contrato | Enmendar |
-| D5 `contract-laycan` | Igual que B5 | Enmendar |
+| D1 `contract-incoterm` | 45A Incoterm differs from the contract | Amend |
+| D2 `contract-ports` | 44E or 44F differ from the contract | Amend |
+| D3 `contract-quantity` | 45A quantity or tolerance differs from the contract | Amend |
+| D4 `contract-amount` | 32B + 39A doesn't cover provisional % × price × the contract's maximum quantity | Amend |
+| D5 `contract-laycan` | Same as B5 | Amend |
 
-## Respuestas (2026-12-07)
+## Review decisions (2026-12-07)
 
-Las respondió Alfred, por delegación de Joan. Ya están aplicadas en `lc_checker/review.py` (umbrales arriba de todo, configurables) y con tests en `tests/test_review.py`.
+Applied in `lc_checker/review.py` (thresholds at the top of the file, configurable) and tested in `tests/test_review.py`.
 
-1. **B2:** el default de UCP 600 art. 14(c) es 21 días. Menos de 14 es Negociar; menos de 7, Enmendar. Umbrales configurables.
-2. **B4:** en concentrados lo normal es factura provisoria por ~90% contra peso y ensayo en carga, y factura final después del peso y ensayo en destino. Si la carta exige documentos de destino en la presentación principal, queda en Enmendar. Si está armada con dos giros (provisorio contra documentos de carga y saldo contra factura final, con su propio plazo y un vencimiento que lo permita), es Nota. Se detecta por un giro parcial del 90–95% más una cláusula de saldo o factura final con su propio plazo, y un vencimiento (31D) que deja al menos ese plazo después del último embarque (44C); si no lo deja, queda en Enmendar.
-3. **C4:** solo aplica a granel; en contenedores no salta. Para granel, Enmendar.
-4. **C9:** siempre como Nota. El parámetro de país o banco puede venir después.
-5. **Nuevas, todas deterministas:** A8, B6, C10, C11 y C12 (en las tablas). La LOI por documentos faltantes no es una cláusula de la carta: no es un chequeo, solo una línea en el README.
+1. **B2:** the UCP 600 Art. 14(c) default is 21 days. Under 14 is Negotiate; under 7, Amend. Thresholds configurable.
+2. **B4:** for concentrates the norm is a provisional invoice for ~90% against weight and assay at loading, and a final invoice after weight and assay at destination. If the credit requires destination documents in the main presentation, it stays Amend. If it is built with two drawings (provisional against loading documents and the balance against the final invoice, with its own period and an expiry that allows it), it is a Note. Detected by a partial drawing of 90–95% plus a balance or final-invoice clause with its own period, and an expiry (31D) that leaves at least that period after the latest shipment date (44C); if it doesn't, it stays Amend.
+3. **C4:** applies to bulk only; it never triggers on containers. For bulk, Amend.
+4. **C9:** always a Note. A country or bank parameter can come later.
+5. **New, all deterministic:** A8, B6, C10, C11 and C12 (in the tables). A letter of indemnity for missing documents is not a clause of the credit, so it is not a check.
 
-Nota sobre la muestra: el MT700 emitido de `examples/lead-silver-ore` tiene 43P y 43T prohibidos con 5 contenedores, así que la revisión ahora da Negociar (C10 y C11), no Aceptable.
-
+Note on the sample: the issued MT700 in `examples/lead-silver-ore` prohibits 43P and 43T with 5 containers, so its review is Negotiate (C10 and C11), not Acceptable.
