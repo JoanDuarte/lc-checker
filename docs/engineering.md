@@ -91,7 +91,7 @@ In Claude, go to Settings → Connectors → Add custom connector, enter `https:
 
 ### Docker and Cloudflare
 
-**Docker** runs the web app, the API and `/mcp` from one stdlib-only process. The image is 78 MB, runs as a non-root user and has a healthcheck.
+**Docker** runs the web app, the API and `/mcp` from one stdlib-only process. The image runs as a non-root user and has a healthcheck.
 
 ```sh
 docker build -t lc-checker .

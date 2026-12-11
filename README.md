@@ -9,8 +9,6 @@ lc-checker reads a letter of credit the way an operations desk does: verdict fir
 
 [![Case file for the sample credit: verdict DISCREPANT with 4 reasons. Field 48, the cover letter is presented 25 days after shipment where 21 are allowed. Field 44F, line 13 of the bill of lading says Tianjin Xingang where the credit says Shanghai. Field 45A, the invoice describes the goods differently. Field 46A, insurance is under 110% of CIF. Present as-is about USD 737, fix first about USD 1,211.](docs/case-file.png)](https://lc-checker.joanduarte.workers.dev)
 
-<!-- VIDEO: paste the github.com/user-attachments/assets/... URL of docs/demo.mp4 on the empty line below, alone on its line, so GitHub shows an inline player. -->
-
 **[Watch the 70-second walkthrough](docs/demo.mp4)**: the verdict, the exact line that fails, the draft, the amendments and the cost table. Narrated by Joan Duarte (AI voice clone).
 
 **[Try the live demo](https://lc-checker.joanduarte.workers.dev)**: click "Load sample case", or open the "Draft review" tab. The demo runs the rules only; AI extraction of PDFs is off there.
