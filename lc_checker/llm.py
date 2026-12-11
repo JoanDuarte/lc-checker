@@ -99,8 +99,12 @@ def verify(value, quote, layer):
         return "no text layer"
     if not quote or squash(quote) not in squash(layer):
         return "quote not found"
+    # a number must match whole: "1,000" is not in "11,000", nor "100" in "2100"
+    whole = re.search(r"(?<!\d)" + re.escape(squash(value)) + r"(?!\d)", squash(quote))
     digits = re.sub(r"\D", "", value)
-    if squash(value) in squash(quote) or (digits and digits in re.sub(r"\D", "", quote)):
+    found = re.findall(r"\d[\d,.']*\d|\d", quote)
+    numbers = {re.sub(r"\D", "", m) for n in found for m in (n, re.sub(r"[.,]\d\d?$", "", n))}  # 11,000.00 also as 11000
+    if whole or (digits and digits in numbers):
         return "verified"
     return "value not in quote"
 

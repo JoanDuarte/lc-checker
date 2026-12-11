@@ -60,7 +60,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 122 tests, no network, no keys
+python -m unittest                                             # 123 tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)

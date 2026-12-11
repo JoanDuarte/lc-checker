@@ -97,7 +97,7 @@ Fixing first is dearer and still needs a waiver, because re-issuing a document c
 
 `python eval/run.py` gets **70 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 3 misses are hard cases written to show where the rules stop.
 The public demo was attacked deliberately after it went live: nested JSON that killed the Worker, quadratic parsing, `Infinity`, impossible dates, no rate limit; each is fixed and has a test.
-Python 3.10+, standard library only, 122 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
+Python 3.10+, standard library only, 123 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
 
 ```sh
@@ -109,7 +109,7 @@ python3 -m lc_checker review examples/lead-silver-ore-draft
 
 Built with Claude Code: nearly every commit carries a `Co-Authored-By: Claude` trailer. The history is compressed and left as it is: "Day 1" to "Day 7" are the phases of a 7-day plan (commit `b856fc4`), not calendar days, and all were committed on 7 December 2026 between 11:57 and 12:27.
 
-- **Reviewed:** the 30 draft checks were reviewed by Joan against UCP 600 / ISBP 821 ([docs/soft-clauses.md](docs/soft-clauses.md#review-decisions-2026-12-07)).
+- **Review criteria:** the 30 draft checks follow criteria set by the author, based on UCP 600 / ISBP 821; not legal or banking advice ([docs/soft-clauses.md](docs/soft-clauses.md#review-decisions-2026-12-07)).
 - **Validated** with 12 trap cases written before the evaluation harness, the 73-case evaluation, a PDF run against a live model, and a deliberate attack on the public demo after launch; each finding has a test.
 
 ## Honest limits
