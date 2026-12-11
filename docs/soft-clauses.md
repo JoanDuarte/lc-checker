@@ -1,6 +1,6 @@
 # Draft review: the checklist
 
-> Reviewed by Joan Duarte against UCP 600 / ISBP 821; the decisions are at the end. These are review criteria, not legal or banking advice.
+> Review criteria set by the author, based on UCP 600 / ISBP 821; the decisions are at the end. Not legal or banking advice.
 
 What `lc-checker review` checks in a **draft MT700**, from the seller's (the trader's) side. Each item has:
 

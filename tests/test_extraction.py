@@ -29,6 +29,13 @@ class Verify(unittest.TestCase):
     def test_numbers_match_on_digits(self):
         self.assertEqual(llm.verify("124800", "Gross weight (kg): 124,800", self.LAYER), "verified")
 
+    def test_number_does_not_match_inside_a_longer_number(self):
+        layer = "Amount: USD 11,000\nWeight: 2100 kg"
+        self.assertEqual(llm.verify("1,000", "Amount: USD 11,000", layer), "value not in quote")
+        self.assertEqual(llm.verify("100", "Weight: 2100 kg", layer), "value not in quote")
+        self.assertEqual(llm.verify("USD 11,000", "Amount: USD 11,000", layer), "verified")
+        self.assertEqual(llm.verify("11000", "Amount: USD 11,000.00", "Amount: USD 11,000.00"), "verified")
+
     def test_quote_the_document_does_not_contain(self):
         self.assertEqual(llm.verify("Shanghai, China", "Port of discharge: Shanghai, China", self.LAYER), "quote not found")
 
