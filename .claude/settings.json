@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(**/scripts/hooks/**)",
+      "Edit(**/.claude/settings.json)",
+      "Edit(**/.claude/settings.local.json)"
+    ]
+  },
+  "enabledPlugins": {
+    "cloudflare@cloudflare": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/guard.mjs\"; [ -f \"$f\" ] || { echo 'guard.mjs missing' >&2; exit 2; }; node \"$f\"; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 2 ] || { echo \"guard.mjs failed (code $rc)\" >&2; exit 2; }; exit $rc",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/stop-check.mjs\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

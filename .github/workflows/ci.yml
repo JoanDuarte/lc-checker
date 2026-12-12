@@ -24,12 +24,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v6
-      - name: Lint (ruff)
-        run: uvx ruff@0.17.6 check .
-      - name: Typecheck (mypy)
-        run: uvx mypy@2.4.1 lc_checker worker scripts
-      - name: Tests (stdlib unittest, no network, no keys)
-        run: python -m unittest -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26   # the agent guard's test needs import.meta.main (Node 24+)
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --prefix ui
+      # ruff + oxlint, mypy + tsc, stdlib unittest (no network, no keys) + the agent guard's test. The same command agents run locally.
+      - name: make check
+        run: make check
 
   ui:
     name: UI (lint, typecheck)
