@@ -90,6 +90,12 @@ test('denied', () => {
     ['gh -R JoanDuarte/lc-checker pr merge 5', 'feature'],
     ['gh api -X POST repos/JoanDuarte/lc-checker/actions/workflows/deploy.yml/dispatches -f ref=main', 'feature'],
     ['gh api -X PUT repos/JoanDuarte/lc-checker/pulls/5/merge', 'feature'],
+    ['gh api -X POST repos/o/r/actions/runs/1/rerun', 'feature'],
+    ['gh api -X POST repos/o/r/actions/runs/1/rerun-failed-jobs', 'feature'],
+    ['gh api -X POST repos/o/r/actions/jobs/1/rerun', 'feature'],
+    ['gh api -X POST repos/o/r/merges -f base=main -f head=x', 'feature'],
+    ['gh api graphql -f query="mutation{mergePullRequest(input:{pullRequestId:1}){clientMutationId}}"', 'feature'],
+    ['gh api graphql -f query="mutation{enablePullRequestAutoMerge(input:{pullRequestId:1}){clientMutationId}}"', 'feature'],
   ];
   for (const [command, branch] of cases) assert.ok(decide(bash(command), on(branch)), `should deny: ${command} on ${branch}`);
   for (const name of ['mcp__cf__workers_deploy', 'mcp__x__delete_artifact', 'mcp__plugin_y__apply_migration', 'mcp__z__submit_form',
@@ -133,6 +139,8 @@ test('allowed', () => {
     'gh workflow list',
     'gh secret list',
     'gh api repos/JoanDuarte/lc-checker/pulls/5/comments',
+    'gh api graphql -f query="query{viewer{login}}"',
+    'gh api repos/o/r/actions/runs/1/jobs',
     'rm -f x && tail -f log',
     'npm run check',
     'npm run -s check',

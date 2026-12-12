@@ -67,7 +67,8 @@ function rule(raw, cwd, branchOf) {
     }
     // GitHub: the Deploy workflow (workflow_dispatch), its secrets and variables, and merging into main.
     if (/(?:^|[\s/])gh\s+(?:.*\s)?(?:workflow\s+run|run\s+rerun|secret\s+(?:set|delete|remove)|variable\s+(?:set|delete|remove)|pr\s+merge)\b/.test(seg) ||
-        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merge|secrets|variables)\b)/.test(seg)) {
+        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merges?|rerun(?:-failed-jobs)?|secrets|variables)\b)/.test(seg) ||
+        /(?:^|[\s/])gh\s+(?:.*\s)?api\s+(?:.*\s)?graphql\b(?=.*(?:mergePullRequest|AutoMerge|mergeBranch))/i.test(seg)) {
       return 'Production: running the Deploy workflow, changing GitHub secrets or variables, or merging a pull request needs a person\'s yes, every time.';
     }
     if (/(?:^|[\s/])wrangler(?:@\S*)?\s+(?:.*\s)?d1\s+(?:migrations\s+apply|execute)\b(?=.*\s--remote\b)/.test(seg)) {
