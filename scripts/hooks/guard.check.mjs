@@ -37,6 +37,11 @@ test('denied', () => {
     'gh pr merge',
     'cd sub && gh pr merge 6',
     'gh -R JoanDuarte/lc-checker pr merge 6',
+    'gh pr -R JoanDuarte/lc-checker merge 6',
+    'gh pr --repo JoanDuarte/lc-checker merge 6 --squash',
+    'gh pr --repo=JoanDuarte/lc-checker merge 6',
+    'gh --repo=JoanDuarte/lc-checker pr merge 6',
+    'gh --repo JoanDuarte/lc-checker pr merge 6',
     // Any call to the merge endpoint, whatever the method spelling.
     'gh api -X PUT repos/JoanDuarte/lc-checker/pulls/6/merge',
     'gh api --method=PUT /repos/JoanDuarte/lc-checker/pulls/6/merge -f merge_method=squash',
@@ -66,6 +71,7 @@ test('allowed', () => {
     'gh run view 123 --log',
     'gh pr view 6 --json mergeable,mergeStateStatus',
     'gh pr list --state merged',
+    'gh pr -R JoanDuarte/lc-checker view 6 --json mergeable',
     'gh pr create --title "Fix the merge of clauses" --body-file body.md',
     'gh api repos/JoanDuarte/lc-checker/pulls/6',
   ];

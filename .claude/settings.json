@@ -4,6 +4,7 @@
     "deny": [
       "Bash(gh pr merge*)",
       "Bash(gh * pr merge*)",
+      "Bash(gh pr -* merge*)",
       "Bash(gh api *pulls/*/merge*)",
       "Bash(gh api *mergePullRequest*)",
       "Bash(gh api *AutoMerge*)",

@@ -28,7 +28,8 @@ function rule(raw) {
       return 'Production: starting or re-running a GitHub workflow (Deploy) is a person\'s act in GitHub.';
     }
     // Merging: `gh pr merge`, or the API (REST pulls/<n>/merge, GraphQL mergePullRequest / enablePullRequestAutoMerge).
-    if (/(?:^|[\s/])gh\s+(?:-\S+\s+\S+\s+)*pr\s+merge\b/.test(seg) ||
+    // Flags, with or without a value, may sit before or after `pr` (`gh pr -R o/r merge`, `gh --repo=o/r pr merge`).
+    if (/(?:^|[\s/])gh\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*pr\s+(?:-\S+(?:\s+[^-\s]\S*)?\s+)*merge\b/.test(seg) ||
         /(?:^|[\s/])gh\s+(?:.*\s)?api\b.*(?:pulls\/[^/\s]+\/merge\b|mergePullRequest|enablePullRequestAutoMerge)/i.test(seg) ||
         /(?:^|[\s/])curl\b.*api\.github\.com\/repos\/.*\/pulls\/[^/\s]+\/merge\b/.test(seg)) {
       return 'Agents never merge: a person merges in GitHub.';
