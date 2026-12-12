@@ -70,9 +70,10 @@ function rule(raw, cwd, branchOf) {
     if (/(?:^|[\s/])wrangler(?:@\S*)?\s+(?:.*\s)?(?:deploy|publish|secret|delete|rollback)\b/.test(seg)) {
       return 'Production: `wrangler deploy/publish/secret/delete/rollback` needs a person\'s yes, every time.';
     }
-    // GitHub: the Deploy workflow (workflow_dispatch), its secrets and variables, and merging into main.
-    if (/(?:^|[\s/])gh\s+(?:.*\s)?(?:workflow\s+run|run\s+rerun|secret\s+(?:set|delete|remove)|variable\s+(?:set|delete|remove)|pr\s+merge)\b/.test(seg) ||
-        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merges?|rerun(?:-failed-jobs)?|secrets|variables)\b)/.test(seg)) {
+    // GitHub: the Deploy workflow (workflow_dispatch), its secrets and variables, branch protection, and merging into main.
+    // `(?:.*\s)?` lets flags such as `-R o/r` sit between the two words.
+    if (/(?:^|[\s/])gh\s+(?:.*\s)?(?:workflow\s+(?:.*\s)?run|run\s+(?:.*\s)?rerun|(?:secret|variable)\s+(?:.*\s)?(?:set|delete|remove)|pr\s+(?:.*\s)?merge)\b/.test(seg) ||
+        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merges?|rerun(?:-failed-jobs)?|secrets|variables|protection)\b)/.test(seg)) {
       return 'Production: running the Deploy workflow, changing GitHub secrets or variables, or merging a pull request needs a person\'s yes, every time.';
     }
     if (/(?:^|[\s/])wrangler(?:@\S*)?\s+(?:.*\s)?d1\s+(?:migrations\s+apply|execute)\b(?=.*\s--remote\b)/.test(seg)) {
