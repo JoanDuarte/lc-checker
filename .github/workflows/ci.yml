@@ -50,6 +50,16 @@ jobs:
       - name: Typecheck (tsc)
         run: npx tsc -b
 
+  guard:
+    name: Agent guard (hook test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24   # import.meta.main
+      - run: node --test scripts/hooks/guard.check.mjs
+
   worker:
     name: Worker bundle (wrangler dry run)
     runs-on: ubuntu-latest

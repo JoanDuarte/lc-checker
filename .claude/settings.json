@@ -1,0 +1,39 @@
+{
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge*)",
+      "Bash(gh * pr merge*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *mergePullRequest*)",
+      "Bash(gh api *AutoMerge*)",
+      "Bash(curl *pulls/*/merge*)",
+      "Bash(*wrangler* deploy)",
+      "Bash(*wrangler* deploy *)",
+      "Bash(*wrangler* publish*)",
+      "Bash(*wrangler* rollback*)",
+      "Bash(*wrangler* secret *)",
+      "Bash(*wrangler* delete*)",
+      "Bash(gh workflow run*)",
+      "Bash(gh run rerun*)",
+      "Bash(gh api *dispatches*)",
+      "Edit(**/scripts/hooks/**)",
+      "Edit(**/.claude/settings*.json)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/guard.mjs\"; [ -f \"$f\" ] || { echo 'guard.mjs missing' >&2; exit 2; }; node \"$f\"; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 2 ] || { echo \"guard.mjs failed (code $rc)\" >&2; exit 2; }; exit $rc",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
