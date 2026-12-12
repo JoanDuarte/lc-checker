@@ -96,6 +96,9 @@ test('denied', () => {
     ['gh api -X POST repos/o/r/merges -f base=main -f head=x', 'feature'],
     ['gh api graphql -f query="mutation{mergePullRequest(input:{pullRequestId:1}){clientMutationId}}"', 'feature'],
     ['gh api graphql -f query="mutation{enablePullRequestAutoMerge(input:{pullRequestId:1}){clientMutationId}}"', 'feature'],
+    ['gh api graphql -f query=\'mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}\' -f id=x', 'feature'],
+    ['gh api graphql -F query=@merge.graphql', 'feature'],
+    ['gh api graphql --input q.json', 'feature'],
   ];
   for (const [command, branch] of cases) assert.ok(decide(bash(command), on(branch)), `should deny: ${command} on ${branch}`);
   for (const name of ['mcp__cf__workers_deploy', 'mcp__x__delete_artifact', 'mcp__plugin_y__apply_migration', 'mcp__z__submit_form',

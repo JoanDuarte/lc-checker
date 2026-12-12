@@ -55,6 +55,11 @@ function rule(raw, cwd, branchOf) {
   if (command.replace(/["'`=]/g, ' ').split(/\s+/).some(SKIPS_HOOKS)) return 'Do not skip git hooks (--no-verify).';
   // `git -c core.hooksPath=...` or `git config core.hooksPath ...` points git at other hooks (or none).
   if (/\bcore\.hookspath\b/i.test(command)) return 'Do not skip git hooks (core.hooksPath).';
+  // GraphQL merges, on the whole line: segments() would cut the query at its first `(`. A query read from a file is unseen.
+  if (/(?:^|[\s/])gh\s[\s\S]*\bapi\s[\s\S]*\bgraphql\b/.test(command) &&
+      /mergePullRequest|AutoMerge|mergeBranch|=@|--input\b/i.test(command)) {
+    return 'Production: merging through `gh api graphql` (or a query read from a file) needs a person\'s yes, every time.';
+  }
   let dir = cwd;
   for (const seg of segments(command)) {
     // Follow `cd <dir>` so a later push is judged in the repo it runs in.
@@ -67,8 +72,7 @@ function rule(raw, cwd, branchOf) {
     }
     // GitHub: the Deploy workflow (workflow_dispatch), its secrets and variables, and merging into main.
     if (/(?:^|[\s/])gh\s+(?:.*\s)?(?:workflow\s+run|run\s+rerun|secret\s+(?:set|delete|remove)|variable\s+(?:set|delete|remove)|pr\s+merge)\b/.test(seg) ||
-        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merges?|rerun(?:-failed-jobs)?|secrets|variables)\b)/.test(seg) ||
-        /(?:^|[\s/])gh\s+(?:.*\s)?api\s+(?:.*\s)?graphql\b(?=.*(?:mergePullRequest|AutoMerge|mergeBranch))/i.test(seg)) {
+        /(?:^|[\s/])gh\s+(?:.*\s)?api\s(?=.*\/(?:dispatches|merges?|rerun(?:-failed-jobs)?|secrets|variables)\b)/.test(seg)) {
       return 'Production: running the Deploy workflow, changing GitHub secrets or variables, or merging a pull request needs a person\'s yes, every time.';
     }
     if (/(?:^|[\s/])wrangler(?:@\S*)?\s+(?:.*\s)?d1\s+(?:migrations\s+apply|execute)\b(?=.*\s--remote\b)/.test(seg)) {
