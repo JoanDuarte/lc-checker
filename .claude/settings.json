@@ -2,11 +2,8 @@
   "permissions": {
     "deny": [
       "Edit(**/scripts/hooks/**)",
-      "Write(**/scripts/hooks/**)",
       "Edit(**/.claude/settings.json)",
-      "Write(**/.claude/settings.json)",
-      "Edit(**/.claude/settings.local.json)",
-      "Write(**/.claude/settings.local.json)"
+      "Edit(**/.claude/settings.local.json)"
     ]
   },
   "enabledPlugins": {
