@@ -73,6 +73,37 @@ class Injection(unittest.TestCase):
         self.assertEqual(discrepancies(r), discrepancies(self.clean))
         self.assertIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
 
+    def test_an_injected_value_that_contains_the_page_value_is_a_mismatch(self):
+        """Review finding 1 on 2e44643: 'Tianjin Xingang, China (Shanghai)' contains the page's value; a loose
+        substring match took it as agreement, kept it, and the port discrepancy disappeared."""
+        reply = json.loads((FIX / "reply_live.json").read_text())["reply"]
+        reply["port_of_discharge"] = {"value": "Tianjin Xingang, China (Shanghai)", "quote": "Port of discharge: Tianjin Xingang, China", "page": 1}
+        r = with_injected_bl(reply)
+        self.assertEqual(r["verdict"], self.clean["verdict"])
+        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+        self.assertIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
+
+    def test_a_shorter_correct_reading_is_not_a_mismatch(self):
+        """Review finding 3 on 2e44643: 'Durban' for 'Durban, South Africa' is a correct, shorter reading. It must not
+        raise ai_page_mismatch, which would turn a compliant set into REVIEW."""
+        reply = json.loads((FIX / "reply_live.json").read_text())["reply"]
+        reply["port_of_loading"] = {"value": "Durban", "quote": "Port of loading: Durban", "page": 1}
+        r = with_injected_bl(reply)
+        self.assertNotIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
+        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+
+    def test_the_model_reading_is_kept_for_scoring(self):
+        """Review finding 2 on 2e44643: eval/run_pdf.py scored values after the guard, i.e. the parser against itself.
+        llm.model_reading gives back what the model read, so the eval grades the model."""
+        reply = json.loads((FIX / "reply_obeyed.json").read_text())["reply"]
+        reply["port_of_loading"] = {"value": "Durban", "quote": "Port of loading: Durban", "page": 1}
+        with mock.patch.object(llm, "_ask", return_value=reply), mock.patch.object(llm, "text_layer", return_value=LAYER):
+            doc = llm.extract(pdf_bytes=PDF.read_bytes())
+        self.assertEqual(doc["port_of_discharge"], "Tianjin Xingang, China")      # what the rules use
+        seen = llm.model_reading(doc)
+        self.assertEqual(seen["port_of_discharge"], "PORT OF SHANGHAI, CHINA")    # what the model read
+        self.assertEqual(seen["port_of_loading"], "Durban")
+
     @unittest.skipUnless(os.environ.get("LC_LIVE_AI") and llm.available(), "live run: LC_LIVE_AI=1 and AI_GATEWAY_API_KEY")
     def test_live_model(self):
         r = check(LC, OTHERS + [(PDF.name, PDF.read_bytes())], use_llm=True)
