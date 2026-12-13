@@ -7,4 +7,5 @@ Commands (the same as CI): `uvx ruff@0.17.6 check .` · `uvx mypy@2.4.1 lc_check
 
 Production (wrangler deploy, rollback or secrets, the Deploy workflow) needs a person's yes, every time.
 
-Agents never merge. A person merges in GitHub.
+Every change follows the `change-flow` skill, sized by kind of change, and ends in a PR with Proof.
+Agents never merge. The person who commissioned the PR (the one the agent works for) merges it in GitHub; no other person reviews or approves.
