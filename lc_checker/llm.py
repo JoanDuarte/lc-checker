@@ -1,6 +1,6 @@
 """Optional AI helpers through Vercel AI Gateway (AI SDK for Python). Used only when AI_GATEWAY_API_KEY is set.
 
-The model never decides a date, amount or port check. It only:
+The model never decides a date, amount or port check, and its reply has no verdict field. It only:
   1. extracts the same fields as parse.py from PDFs / free text, and for every field returns the exact
      quote and page it read it from, so each value can be traced and checked against the PDF's text layer;
   2. flags goods descriptions on non-invoice documents that conflict with 45A (UCP 600 Art. 14(e)), as "review".
@@ -9,7 +9,7 @@ import asyncio
 import os
 import re
 
-from .parse import FIELD_LABELS, doc_kind, normalize_fields
+from .parse import FIELD_LABELS, doc_kind, normalize_fields, parse_document
 from .rules import Finding, REVIEW, name
 
 MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
@@ -131,7 +131,57 @@ def extract(text=None, pdf_bytes=None):
     doc["raw"] = layer or ""
     doc["text_layer"] = bool(squash(layer))  # False for a scan: rules that look for text on the page cannot decide
     doc["provenance"] = provenance
+    return page_wins(doc, layer)
+
+
+def same(a, b):
+    """Two field values mean the same: numbers within 1e-6, lists as sets, text ignoring case and punctuation."""
+    if isinstance(a, float) or isinstance(b, float):
+        try:
+            return abs(float(a) - float(b)) < 1e-6
+        except (TypeError, ValueError):
+            return False
+    if isinstance(a, list) or isinstance(b, list):
+        return sorted(a or []) == sorted(b or [])
+    sa, sb = squash(str(a)), squash(str(b))
+    return sa == sb or (len(sa) > 6 and (sa in sb or sb in sa))
+
+
+def page_wins(doc, layer):
+    """Prompt-injection guard. Text in a PDF (hidden or not) can tell the model to misread a field or to call the
+    presentation compliant. Where the deterministic parser reads a field from the page's own "Label: value" lines,
+    the rules use the page's value; each field where the model said otherwise (or nothing) is kept in doc["overrides"]
+    and becomes a review finding. Scans have no text layer: nothing to compare, the values stay unverified."""
+    if not squash(layer):
+        return doc
+    page = parse_document(layer)
+    overrides = []
+    if page["kind"] and page["kind"] != doc["kind"]:
+        overrides.append(("kind", doc["kind"], page["kind"]))
+        doc["kind"] = page["kind"]
+    for f in FIELD_LABELS:
+        want = page.get(f)
+        if want in (None, "", []) or same(doc.get(f), want):
+            continue
+        overrides.append((f, doc.get(f), want))
+        doc[f] = want
+        doc["provenance"][f] = {**page["provenance"][f], "status": "page value used: the model read "
+                                + (repr(str(overrides[-1][1])) if overrides[-1][1] not in (None, "", []) else "nothing")}
+    doc["overrides"] = overrides
     return doc
+
+
+def override_findings(docs):
+    """One review finding per document where the page's text overrode the model (see page_wins)."""
+    out = []
+    for d in docs:
+        if d.get("overrides"):
+            what = "; ".join(f"{f}: model read {m!r}, page says {p!r}" for f, m, p in d["overrides"])
+            out.append(Finding("ai_page_mismatch", REVIEW, name(d["kind"]) if d["kind"] else d.get("name", "?"), "AI reading check",
+                               f"The AI reading of {d.get('name', 'this document')} disagreed with the document's own text, so the "
+                               f"rules used the text. {what}. The PDF may carry hidden or injected text.",
+                               "Open the PDF and check these fields by eye before presenting."))
+    return out
 
 
 def compare_descriptions(lc, docs):

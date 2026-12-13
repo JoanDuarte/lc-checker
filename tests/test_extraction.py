@@ -55,8 +55,10 @@ class Extract(unittest.TestCase):
             doc = llm.extract(text=BL_TEXT)
         self.assertEqual(doc["gross_weight_kg"], 124800)
         self.assertEqual(doc["provenance"]["port_of_discharge"]["status"], "verified")
-        self.assertEqual(doc["provenance"]["vessel"]["status"], "quote not found")
-        self.assertNotIn("consignee", doc["provenance"])  # absent fields carry no provenance
+        # the page's own "Vessel:" line wins over the hallucination (prompt-injection guard, llm.page_wins)
+        self.assertEqual(doc["vessel"], "MV CORAL PROMISE  Voyage 07E")
+        self.assertTrue(doc["provenance"]["vessel"]["status"].startswith("page value used: the model read 'MV OCEAN STAR'"))
+        self.assertNotIn("insured_amount", doc["provenance"])  # fields absent from the model and the page carry no provenance
 
     def test_pdf_without_text_layer_is_unverified(self):
         reply = answer(port_of_discharge=cell("Shanghai, China", "Port of discharge: Shanghai, China"))

@@ -30,7 +30,7 @@ def read_documents(files, use_llm):
 
 
 def findings_for(lc, docs, use_llm):
-    findings = run_rules(lc, docs)
+    findings = run_rules(lc, docs) + llm.override_findings(docs)
     if use_llm:
         findings += llm.compare_descriptions(lc, docs)
     findings.sort(key=lambda f: ORDER[f.severity])

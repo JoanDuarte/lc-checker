@@ -122,7 +122,8 @@ def main(write=True):
         print("\n".join(lines[6:16]))
         for cid, missed, extra in bad:
             print(f"  {cid}: missed {missed} extra {extra}")
-    return {"precision": p, "recall": rc, "cases": totals["cases"], "failures": bad}
+    return {"precision": p, "recall": rc, "cases": totals["cases"], "failures": bad,
+            "all": {k: hard[k] for k in ("tp", "fp", "fn")}}  # headline numbers: every case, hard ones included
 
 
 if __name__ == "__main__":

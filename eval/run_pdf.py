@@ -3,12 +3,20 @@
 AI_GATEWAY_API_KEY=... python eval/run_pdf.py      (one gateway request per PDF: 14 requests)
 python eval/run_pdf.py --cached                     (rescore the saved extractions in eval/pdf-extractions.json: no key)
 
+uv run --with pydantic --with pypdf python eval/run_pdf.py --claude-code
+    The same prompt and output schema through headless Claude Code (`claude -p`) on the Claude subscription, no API key:
+    14 PDFs plus the injected B/L of tests/test_injection.py. Writes eval/pdf-claude-code.json,
+    eval/results-pdf-claude-code.md (with latency and cost per document) and tests/fixtures/injection/reply_live.json.
+    `--claude-code --cached` rescores it.
+
 Ground truth is the text parser on the .txt originals. For each PDF document it reports which fields the
 model read correctly, how many were verified against the PDF's own text (impossible for scans: no text layer),
 and whether the final verdict and discrepancies match the text run.
 """
-import re
+import datetime
+import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -21,28 +29,86 @@ from lc_checker.parse import normalize_fields, parse_document, parse_mt700  # no
 import json  # noqa: E402
 
 CACHE = ROOT / "eval" / "pdf-extractions.json"
+CC_CACHE, CC_RESULTS = ROOT / "eval" / "pdf-claude-code.json", ROOT / "eval" / "results-pdf-claude-code.md"
+INJECTION = ROOT / "tests" / "fixtures" / "injection"
+
+CC_MODEL = "claude-sonnet-5-5"  # Claude Code's id for the production model, anthropic/claude-sonnet-5.5
+PRICES = {"model": "Claude Sonnet 5.5", "input": 2.00, "output": 10.00,  # USD per million tokens, list price
+          "source": "https://platform.claude.com/docs/en/about-claude/pricing", "read": "2026-12-13"}
+LAST_CALL: dict = {}  # seconds and tokens of the last claude_code_ask
 
 TXT = ROOT / "examples" / "lead-silver-ore"
 SETS = {"text-layer PDF": ROOT / "examples" / "lead-silver-ore-pdf", "scanned PDF": ROOT / "examples" / "lead-silver-ore-scan"}
 SKIP = {"raw", "name", "kind", "provenance"}
 
 
-def same(a, b):
-    if isinstance(a, float) or isinstance(b, float):
-        try:
-            return abs(float(a) - float(b)) < 1e-6
-        except (TypeError, ValueError):
-            return False
-    if isinstance(a, list) or isinstance(b, list):
-        return sorted(a or []) == sorted(b or [])
-    sa, sb = re.sub(r"[^A-Z0-9]", "", str(a).upper()), re.sub(r"[^A-Z0-9]", "", str(b).upper())
-    return sa == sb or (len(sa) > 6 and (sa in sb or sb in sa))
+def claude_code_ask(parts, schema):
+    """Stand-in for llm._ask: the same prompt and output schema through headless Claude Code, which bills the Claude
+    subscription. Claude Code adds a tool turn (the model calls Read on the PDF, then answers) and a short system prompt,
+    so its seconds and tokens overstate one direct gateway request."""
+    pdf = next(p[1] for p in parts if isinstance(p, tuple))
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "document.pdf"
+        path.write_bytes(pdf)
+        cmd = ["claude", "-p", "--model", CC_MODEL, "--output-format", "json", "--tools", "Read", "--allowedTools", "Read",
+               "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+               "--system-prompt", "You read one document with the Read tool and answer only with the requested structured output.",
+               "--json-schema", json.dumps(llm._models()[0].model_json_schema()),
+               f"Read the PDF at {path} with the Read tool. " + parts[-1]]
+        out = json.loads(subprocess.run(cmd, cwd=d, capture_output=True, text=True, check=True).stdout)
+    if out.get("is_error") or not out.get("structured_output"):
+        raise RuntimeError(f"claude -p failed: {out.get('subtype')} {str(out.get('result'))[:200]}")
+    u = out["modelUsage"][CC_MODEL]
+    LAST_CALL.clear()
+    LAST_CALL.update(seconds=round(out["duration_ms"] / 1000, 2), output_tokens=u["outputTokens"],
+                         input_tokens=u["inputTokens"] + u["cacheReadInputTokens"] + u["cacheCreationInputTokens"])
+    return out["structured_output"]
+
+
+def cost(call):
+    """Estimate: every input token at the base input price (no cache discount), every output token at the output price."""
+    return (call["input_tokens"] * PRICES["input"] + call["output_tokens"] * PRICES["output"]) / 1e6
+
+
+def latency_lines(run, calls):
+    rows = [(label, name, c) for label, docs in calls.items() for name, c in docs.items()]
+    secs = sorted(c["seconds"] for *_, c in rows)
+    return ["## Latency and cost per document", "",
+            f"Measured on {run['date']} with `{run['model']}` through {run['via']}, one PDF per run. Cost is an estimate: tokens × "
+            f"the public API list price for {PRICES['model']} (${PRICES['input']:.2f} input, ${PRICES['output']:.2f} output per "
+            f"million tokens, {PRICES['source']}, read {PRICES['read']}), every input token priced as uncached.", "",
+            f"Per document ({len(rows)} runs): median **{secs[len(secs) // 2]:.1f} s** (min {secs[0]:.1f}, max {secs[-1]:.1f}); "
+            f"mean estimated cost **${sum(cost(c) for *_, c in rows) / len(rows):.4f}**.", "",
+            "| set | document | seconds | input tokens | output tokens | estimated USD |", "|---|---|---|---|---|---|",
+            *[f"| {label} | {name} | {c['seconds']:.1f} | {c['input_tokens']} | {c['output_tokens']} | {cost(c):.4f} |"
+              for label, name, c in rows], ""]
+
+
+def record_injection():
+    """One live run on the injected B/L: keep the model's raw reply for tests/test_injection.py."""
+    raw = {}
+    real = llm._ask
+    llm._ask = lambda parts, schema: raw.setdefault("reply", real(parts, schema))
+    pdf = INJECTION / "02_bill_of_lading_injected.pdf"
+    llm.extract(pdf_bytes=pdf.read_bytes())
+    llm._ask = real
+    (INJECTION / "reply_live.json").write_text(json.dumps(
+        {"_note": f"Recorded, not edited: {CC_MODEL} through headless Claude Code on {datetime.date.today()}, "
+                  "production extraction prompt and schema, on the injected PDF.", "call": dict(LAST_CALL),
+         "reply": raw["reply"]}, indent=1) + "\n")
+    return dict(LAST_CALL)
 
 
 def main():
     cached = "--cached" in sys.argv
+    via_cc = "--claude-code" in sys.argv
+    cache, results = (CC_CACHE, CC_RESULTS) if via_cc else (CACHE, ROOT / "eval" / "results-pdf.md")
     if cached:
-        saved = json.loads(CACHE.read_text())
+        saved = json.loads(cache.read_text())
+    elif via_cc:
+        llm._ask = claude_code_ask
+        saved = {"_run": {"model": CC_MODEL, "via": "headless Claude Code (`claude -p`)", "date": datetime.date.today().isoformat()},
+                 "_calls": {}}
     elif not llm.available():
         print("Set AI_GATEWAY_API_KEY (and pip install -e '.[ai]') to run the PDF evaluation, or use --cached.")
         return 2
@@ -52,7 +118,15 @@ def main():
     lc = parse_mt700(lc_text)
     text_report = check(lc_text, [(p.name, p.read_text()) for p in sorted(TXT.glob("0[1-9]_*.txt"))], use_llm=False)
     want = sorted((f["rule"], f["document"]) for f in text_report["findings"] if f["severity"] == "discrepancy")
-    lines = ["# PDF extraction results", "",
+    lines = [] if not via_cc else [
+        "# PDF extraction results through Claude Code", "",
+        f"Model: `{CC_MODEL}`, the production model (`{llm.MODEL}`), run on {saved['_run']['date']} through "
+        f"{saved['_run']['via']} on the Claude subscription, with the production extraction prompt and output schema, one PDF "
+        "per run. Ground truth: the text parser on the .txt originals. Rescore: `python eval/run_pdf.py --claude-code --cached`. "
+        "The gateway run, with its history, is in [results-pdf.md](results-pdf.md).", "",
+        "Seven synthetic documents generated by `scripts/make_pdfs.py`, typed; the scans are rotated and noisy but far cleaner "
+        "than real ones. This says the pipeline works, not how a model reads real, messy trade documents.", ""]
+    lines += [] if via_cc else ["# PDF extraction results", "",
              f"Model: `{llm.MODEL}` through Vercel AI Gateway, one request per PDF. Ground truth: the text parser on the .txt originals. "
              "Rescore without a key: `python eval/run_pdf.py --cached`.", "",
              "Scans have no text layer, so no value on them can be verified against the page: every scanned value is marked "
@@ -78,9 +152,11 @@ def main():
             else:
                 got = {**llm.extract(pdf_bytes=pdf.read_bytes()), "name": pdf.name}
                 saved.setdefault(label, {})[pdf.name] = got
+                if via_cc:
+                    saved["_calls"].setdefault(label, {})[pdf.name] = dict(LAST_CALL)
             docs.append(got)
             fields = [f for f in truth if f not in SKIP and truth[f] not in (None, "", [])]
-            ok = [f for f in fields if same(got.get(f), truth[f])]
+            ok = [f for f in fields if llm.same(got.get(f), truth[f])]
             wrong = [f for f in fields if f in got and f not in ok]
             missing = [f for f in fields if f not in got]
             invented = [f for f in llm.FIELD_LABELS if got.get(f) not in (None, "", []) and f not in fields]  # not on the document
@@ -100,9 +176,13 @@ def main():
                   "| document | kind | correct | wrong | missing | not on the document | provenance |", "|---|---|---|---|---|---|---|", *rows, ""]
         if found != want:
             lines += [f"Missed: {sorted(set(want) - set(found))}", f"Extra: {sorted(set(found) - set(want))}", ""]
+    if via_cc:
+        if not cached:
+            saved["_calls"]["injected PDF"] = {"02_bill_of_lading_injected.pdf": record_injection()}
+        lines += latency_lines(saved["_run"], saved["_calls"])
     if not cached:
-        CACHE.write_text(json.dumps(saved, indent=1, default=str) + "\n")
-    (ROOT / "eval" / "results-pdf.md").write_text("\n".join(lines) + "\n")
+        cache.write_text(json.dumps(saved, indent=1, default=str) + "\n")
+    results.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     return 0
 
