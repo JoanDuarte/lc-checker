@@ -116,6 +116,14 @@ class Injection(unittest.TestCase):
         self.assertEqual(len(ports), 2, ports)
         self.assertTrue(any("Richards Bay" in f for f in ports) and any("Tianjin" in f for f in ports))
 
+    def test_two_readings_of_one_document_are_one_re_issue(self):
+        """Review nit 3 on 424ad85: two ports discrepancies on the same bill of lading, from two readings, are fixed by one
+        re-issue; the fix-first cost must not charge a second courier."""
+        layer = LAYER.replace("Port of loading: Durban, South Africa", "Port of loading: Richards Bay, South Africa") \
+                     .replace("Port of discharge: Tianjin Xingang, China", "Port of discharge: Shanghai, China")
+        r = with_injected_bl(json.loads((FIX / "reply_live.json").read_text())["reply"], layer)
+        self.assertEqual(r["cost"]["fix_first"]["fees"], self.clean["cost"]["fix_first"]["fees"])
+
     def test_a_wrapped_page_value_is_flagged_and_its_discrepancy_kept(self):
         """Review finding 4 on cc7218c, decided the strict way: if the text layer wraps a field, the parser keeps the first
         half and the model the full value. The AI value may not clear what the page value raises, so the field is a
