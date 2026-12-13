@@ -95,7 +95,8 @@ Stop at the first "yes".
 
 ## This repo
 
-- Checks: `uvx ruff@0.17.6 check .`, `uvx mypy@2.4.1 lc_checker worker scripts`, `python -m unittest`, `node --test scripts/hooks/guard.check.mjs`; for `ui/`: `cd ui && npm ci && npm run lint && npx tsc -b`. A mechanical rule about the code goes in a test under `tests/`.
-- Hooks: `.claude/settings.json` (PreToolUse on Bash), script `scripts/hooks/guard.mjs`: it denies production commands (wrangler, the Deploy workflow) and every PR merge. Deny rules: `permissions.deny` in `.claude/settings.json`. Agents' `Edit` is denied on both paths.
+- Checks: `uvx ruff@0.17.6 check .`, `uvx mypy@2.4.1 lc_checker worker scripts`, `python -m unittest`, `node --test scripts/hooks/guard.check.mjs`; for `ui/`: `cd ui && npm ci && npm run lint && npx tsc -b`. CI (`.github/workflows/ci.yml`) runs them all.
+- A new test goes in `tests/test_<area>.py` (stdlib `unittest`, no network, no keys; `python -m unittest` finds it). A new guard case goes in `scripts/hooks/guard.check.mjs`. A UI lint rule goes in `ui/.oxlintrc.json`.
+- Hooks: `.claude/settings.json` (PreToolUse on Bash) runs `scripts/hooks/guard.mjs`, which denies production commands (wrangler, the Deploy workflow) and every PR merge. Deny rules: `permissions.deny` in `.claude/settings.json`, including `Edit(**/scripts/hooks/**)` and `Edit(**/.claude/settings*.json)`.
 - Hook tests: `scripts/hooks/guard.check.mjs`, run by CI's `guard` job.
-- GitHub settings (branch protection, required checks, secrets, the `production` environment) and production: Joan says yes, each time.
+- GitHub settings (branch protection, required checks, secrets, the `production` environment) and production need a person's yes, each time.

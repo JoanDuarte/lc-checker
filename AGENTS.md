@@ -7,5 +7,5 @@ Commands (the same as CI): `uvx ruff@0.17.6 check .` · `uvx mypy@2.4.1 lc_check
 
 Production (wrangler deploy, rollback or secrets, the Deploy workflow) needs a person's yes, every time.
 
-Every change follows the `change-flow` skill: intent, spec, plan, then a PR with Proof.
+Every change follows the `change-flow` skill, sized by kind of change, and ends in a PR with Proof.
 Agents never merge. The person who opened the PR merges it in GitHub.

@@ -80,14 +80,15 @@ must stay known moves to the area's own document in the same PR.
 - It is launched by **whoever commissioned the work**, not by the author.
 - The request is fixed: `/code-review <PR number> --comment`. Nobody adds text: what
   review must know about this repo lives in `REVIEW.md` (read from the main branch).
-- The result is **one PR comment**: review comments on the last commit, or a comment
-  saying nothing was found. "Review done" means that comment exists.
+- "Review done" means the reviewer itself left its review comments on the last commit,
+  or, when it found nothing (`--comment` posts nothing then), one PR comment
+  `Clean review: no findings on <sha>`.
 - The author does not review their own PR, and does not run the review for it.
 
 ## 7. Merge and close
 
 - **Agents never merge.** A person merges in GitHub after looking at three things:
-  checks green, the proof, and the clean-review comment on the last commit.
+  checks green, the proof, and the clean review on the last commit.
 - Before closing: what must be remembered goes to the area's document in the same PR.
   If something cost time and will happen again, take it through where-it-goes so it
   ends as a check, not a note.
@@ -99,4 +100,4 @@ A two-line fix still does: build and prove, open the PR, a person merges.
 - Checks: `uvx ruff@0.17.6 check .`, `uvx mypy@2.4.1 lc_checker worker scripts`, `python -m unittest`, `node --test scripts/hooks/guard.check.mjs`; for `ui/`: `cd ui && npm ci && npm run lint && npx tsc -b`. CI (`.github/workflows/ci.yml`) runs them, plus the Worker dry run and the Docker image; all green before review.
 - A big change's files go in `changes/<topic>/` at the repo root.
 - Proof a person looks at: the test or command output in the PR's Proof. A change to the rules (`lc_checker/`, `eval/`) adds `python eval/run.py` and the diff of `eval/results.md`; a change a user sees (`ui/`, `lc_checker/static/`, reports) adds a screenshot. Eval numbers are synthetic cases written by the rules' author, never accuracy on real presentations.
-- The person who opened the PR merges it, in GitHub; nobody else has to review or approve. Merging does not deploy: the Deploy workflow and any `wrangler deploy`, rollback or secret need a person's yes, every time.
+- No person has to review or approve: the clean review (section 6) is an agent review, launched by whoever commissioned the work. The person who opened the PR merges it, in GitHub. Merging does not deploy: the Deploy workflow and any `wrangler deploy`, rollback or secret need a person's yes, every time.
