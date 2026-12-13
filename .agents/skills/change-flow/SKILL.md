@@ -78,17 +78,23 @@ must stay known moves to the area's own document in the same PR.
 - It runs in a **fresh session**, never the one that wrote the code: that session is
   not a good judge of its own work.
 - It is launched by **whoever commissioned the work**, not by the author.
-- The request is fixed: `/code-review <PR number> --comment`. Nobody adds text: what
-  review must know about this repo lives in `REVIEW.md` (read from the main branch).
-- "Review done" means the reviewer itself left its review comments on the last commit,
-  or, when it found nothing (`--comment` posts nothing then), one PR comment
-  `Clean review: no findings on <sha>`.
+- The request is fixed, all in that one reviewer session. Nobody adds text: what review
+  must know about this repo lives in `REVIEW.md` (read from the main branch).
+  1. Read the PR's head sha.
+  2. Run `/code-review <PR number> --comment`.
+  3. If it found findings but did not post them, post them as one PR comment.
+  4. Only if it found none, post one PR comment `Clean review: no findings on <sha>`,
+     with the sha from step 1.
+  If the head moved during the review, run it again on the new head.
 - The author does not review their own PR, and does not run the review for it.
 
 ## 7. Merge and close
 
-- **Agents never merge.** A person merges in GitHub after looking at three things:
-  checks green, the proof, and the clean review on the last commit.
+- **Agents never merge.** The person the agent works for merges, in GitHub, when the
+  checks are green, the proof is there, and the PR is reviewed: a clean-review comment
+  on the head commit, or every Important finding of the last review fixed or answered
+  on the PR. No other person has to review or approve; branch protection still
+  applies, so its required checks must pass.
 - Before closing: what must be remembered goes to the area's document in the same PR.
   If something cost time and will happen again, take it through where-it-goes so it
   ends as a check, not a note.
