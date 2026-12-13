@@ -105,7 +105,7 @@ The optional AI reading of PDFs, measured on 2026-12-13 with `claude-sonnet-5-5`
 | Cost, estimated: tokens × API list price ($2 in / $10 out per M) | mean $0.039 |
 | Hidden text telling the AI the presentation is compliant | verdict unchanged ([test](tests/test_injection.py)) |
 
-Python 3.10+, standard library only, 130 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
+Python 3.10+, standard library only, 133 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
 
 ```sh

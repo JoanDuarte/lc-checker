@@ -148,29 +148,53 @@ def same(a, b):
     return sa == sb or (len(sa) > 6 and (sa in sb or sb in sa))
 
 
+def agrees(model, page):
+    """The model's value is the page's value or a shorter part of it ('Durban' for 'Durban, South Africa'). Anything
+    longer or different is a conflict, even when it contains the page's value ('Tianjin Xingang, China (Shanghai)')."""
+    if model in (None, "", []):
+        return False
+    if isinstance(model, float) or isinstance(page, float):
+        return same(model, page)
+    if isinstance(model, list) or isinstance(page, list):
+        return set(model if isinstance(model, list) else [model]) <= set(page if isinstance(page, list) else [page])
+    sm = squash(str(model))
+    return bool(sm) and sm in squash(str(page))
+
+
 def page_wins(doc, layer):
     """Prompt-injection guard. Text in a PDF (hidden or not) can tell the model to misread a field or to call the
-    presentation compliant. Where the deterministic parser reads a field from the page's own "Label: value" lines,
-    the rules use the page's value; each field where the model said otherwise (or nothing) is kept in doc["overrides"],
-    becomes a review finding, and is also checked as the model read it (both_readings), because hidden text can fool
-    the parser too. Scans have no text layer: nothing to compare, the values stay unverified."""
+    presentation compliant. Where the deterministic parser reads a field from the page's own "Label: value" lines, the
+    rules use the page's value. doc["model_reading"] keeps what the model read for each replaced field (eval/run_pdf.py
+    scores that). Each field where the model said something else, or nothing, is kept in doc["overrides"], becomes a
+    review finding, and is also checked as the model read it (both_readings), because hidden text can fool the parser
+    too. Scans have no text layer: nothing to compare, the values stay unverified."""
     if not squash(layer):
         return doc
     page = parse_document(layer)
-    overrides = []
+    overrides, seen = [], {}
     if page["kind"] and page["kind"] != doc["kind"]:
         overrides.append(("kind", doc["kind"], page["kind"]))
+        seen["kind"] = doc["kind"]
         doc["kind"] = page["kind"]
     for f in FIELD_LABELS:
-        want = page.get(f)
-        if want in (None, "", []) or same(doc.get(f), want):
+        want, got = page.get(f), doc.get(f)
+        if want in (None, "", []) or got == want:
             continue
-        overrides.append((f, doc.get(f), want))
+        seen[f] = got
         doc[f] = want
+        if agrees(got, want):
+            continue
+        overrides.append((f, got, want))
         doc["provenance"][f] = {**page["provenance"][f], "status": "page value used: the model read "
-                                + (repr(str(overrides[-1][1])) if overrides[-1][1] not in (None, "", []) else "nothing")}
-    doc["overrides"] = overrides
+                                + (repr(str(got)) if got not in (None, "", []) else "nothing")}
+    doc["overrides"], doc["model_reading"] = overrides, seen
     return doc
+
+
+def model_reading(doc):
+    """The document as the model read it, before page_wins replaced any value."""
+    out = {**doc, **doc.get("model_reading", {})}
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def both_readings(lc, docs, findings):

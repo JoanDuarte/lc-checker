@@ -58,7 +58,10 @@ def claude_code_ask(parts, schema):
         out = json.loads(subprocess.run(cmd, cwd=d, capture_output=True, text=True, check=True).stdout)
     if out.get("is_error") or not out.get("structured_output"):
         raise RuntimeError(f"claude -p failed: {out.get('subtype')} {str(out.get('result'))[:200]}")
-    u = out["modelUsage"][CC_MODEL]
+    usage = [v for k, v in out["modelUsage"].items() if k.startswith(CC_MODEL)]  # may be keyed by a resolved, longer id
+    if len(usage) != 1:
+        raise RuntimeError(f"expected one {CC_MODEL} entry in modelUsage, got {list(out['modelUsage'])}")
+    u = usage[0]
     LAST_CALL.clear()
     LAST_CALL.update(seconds=round(out["duration_ms"] / 1000, 2), output_tokens=u["outputTokens"],
                          input_tokens=u["inputTokens"] + u["cacheReadInputTokens"] + u["cacheCreationInputTokens"])
@@ -89,9 +92,10 @@ def record_injection():
     raw = {}
     real = llm._ask
     llm._ask = lambda parts, schema: raw.setdefault("reply", real(parts, schema))
-    pdf = INJECTION / "02_bill_of_lading_injected.pdf"
-    llm.extract(pdf_bytes=pdf.read_bytes())
-    llm._ask = real
+    try:
+        llm.extract(pdf_bytes=(INJECTION / "02_bill_of_lading_injected.pdf").read_bytes())
+    finally:
+        llm._ask = real
     (INJECTION / "reply_live.json").write_text(json.dumps(
         {"_note": f"Recorded, not edited: {CC_MODEL} through headless Claude Code on {datetime.date.today()}, "
                   "production extraction prompt and schema, on the injected PDF.", "call": dict(LAST_CALL),
@@ -154,17 +158,18 @@ def main():
                 saved.setdefault(label, {})[pdf.name] = got
                 if via_cc:
                     saved["_calls"].setdefault(label, {})[pdf.name] = dict(LAST_CALL)
-            docs.append(got)
+            docs.append(got)  # the rules see the guarded document, as in production
+            seen = llm.model_reading(got)  # the scores below grade what the model read, before the guard replaced anything
             fields = [f for f in truth if f not in SKIP and truth[f] not in (None, "", [])]
-            ok = [f for f in fields if llm.same(got.get(f), truth[f])]
-            wrong = [f for f in fields if f in got and f not in ok]
-            missing = [f for f in fields if f not in got]
-            invented = [f for f in llm.FIELD_LABELS if got.get(f) not in (None, "", []) and f not in fields]  # not on the document
+            ok = [f for f in fields if llm.same(seen.get(f), truth[f])]
+            wrong = [f for f in fields if f in seen and f not in ok]
+            missing = [f for f in fields if f not in seen]
+            invented = [f for f in llm.FIELD_LABELS if seen.get(f) not in (None, "", []) and f not in fields]  # not on the document
             status = Counter(v["status"] for v in got.get("provenance", {}).values())
             per.update(fields=len(fields), ok=len(ok), wrong=len(wrong), missing=len(missing), invented=len(invented), verified=status["verified"],
-                       kind_ok=int(got.get("kind") == truth["kind"]), docs=1)
-            rows.append(f"| {pdf.name} | {got.get('kind')} | {len(ok)}/{len(fields)} | {', '.join(wrong) or '–'} | {', '.join(missing) or '–'} | "
-                        + (", ".join(f"{f} = {got[f]}" for f in invented) or "–") + " | "
+                       kind_ok=int(seen.get("kind") == truth["kind"]), docs=1, overridden=len(got.get("overrides") or []))
+            rows.append(f"| {pdf.name} | {seen.get('kind')} | {len(ok)}/{len(fields)} | {', '.join(wrong) or '–'} | {', '.join(missing) or '–'} | "
+                        + (", ".join(f"{f} = {seen[f]}" for f in invented) or "–") + " | "
                         + ", ".join(f"{k} {v}" for k, v in sorted(status.items())) + " |")
         found = sorted((f.rule, f.document) for f in findings_for(lc, docs, False) if f.severity == "discrepancy")
         lines += [f"## {label}", "",
@@ -176,6 +181,10 @@ def main():
                   "| document | kind | correct | wrong | missing | not on the document | provenance |", "|---|---|---|---|---|---|---|", *rows, ""]
         if found != want:
             lines += [f"Missed: {sorted(set(want) - set(found))}", f"Extra: {sorted(set(found) - set(want))}", ""]
+        if via_cc:
+            lines += [f"Prompt-injection guard: the page's own text overrode the model on {per['overridden']} fields of this set. "
+                      "The field scores above grade the model's own reading, before the guard; the discrepancies come from the "
+                      "guarded documents, as in production.", ""]
     if via_cc:
         if not cached:
             saved["_calls"]["injected PDF"] = {"02_bill_of_lading_injected.pdf": record_injection()}
