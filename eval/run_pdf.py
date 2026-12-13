@@ -35,8 +35,8 @@ INJECTION = ROOT / "tests" / "fixtures" / "injection"
 CC_MODEL = "claude-sonnet-5-5"  # Claude Code's id for the production model, anthropic/claude-sonnet-5.5
 PRICES = {"model": "Claude Sonnet 5.5", "input": 2.00, "output": 10.00,  # USD per million tokens, list price
           "source": "https://platform.claude.com/docs/en/about-claude/pricing", "read": "2026-12-13"}
-LAST_CALL: dict = {}
-GUARD_KEYS = {"overrides", "model_reading", "alt_readings", "model_provenance"}  # seconds and tokens of the last claude_code_ask
+LAST_CALL: dict = {}  # seconds and tokens of the last claude_code_ask
+GUARD_KEYS = {"overrides", "model_reading", "alt_readings", "model_provenance"}  # what page_wins adds; rebuilt on rescore
 
 TXT = ROOT / "examples" / "lead-silver-ore"
 SETS = {"text-layer PDF": ROOT / "examples" / "lead-silver-ore-pdf", "scanned PDF": ROOT / "examples" / "lead-silver-ore-scan"}
@@ -104,6 +104,13 @@ def record_injection():
     return dict(LAST_CALL)
 
 
+def from_cache(saved):
+    """The guard as it is now, run on the model's own saved reading (not on the page values the old guard put in)."""
+    raw = llm.model_reading(saved)
+    doc = normalize_fields({k: v for k, v in raw.items() if k not in GUARD_KEYS})
+    return llm.page_wins(doc, saved.get("raw") or "")
+
+
 def main():
     cached = "--cached" in sys.argv
     via_cc = "--claude-code" in sys.argv
@@ -153,8 +160,7 @@ def main():
         for pdf in sorted(folder.glob("*.pdf")):
             truth = parse_document((TXT / f"{pdf.stem}.txt").read_text(), pdf.name)
             if cached:
-                got = normalize_fields({k: v for k, v in saved[label][pdf.name].items() if k not in GUARD_KEYS})
-                got = llm.page_wins(llm.model_reading(got), got.get("raw") or "")  # the guard as it is now, not as saved
+                got = from_cache(saved[label][pdf.name])
             else:
                 got = {**llm.extract(pdf_bytes=pdf.read_bytes()), "name": pdf.name}
                 saved.setdefault(label, {})[pdf.name] = got

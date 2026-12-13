@@ -189,8 +189,10 @@ def page_wins(doc, layer):
         overrides.append((f, model or "", values))
         seen[f] = doc.get(f)
         alts.append({f: doc.get(f)})
-        alts += [{f: normalize_fields({f: v})[f]} for v in values[1:]]
+        alts += [normalize_fields({f: v}) for v in values[1:]]  # may carry bad_dates for an impossible date
         doc[f] = page[f]
+        if f in (page.get("bad_dates") or {}):  # the page's impossible date stays a discrepancy
+            doc.setdefault("bad_dates", {})[f] = page["bad_dates"][f]
         prov[f] = doc["provenance"].get(f)
         doc["provenance"][f] = {**page["provenance"][f], "status": "page value used: the AI read " + (f'"{model}"' if model else "nothing")}
     doc["overrides"], doc["model_reading"], doc["alt_readings"], doc["model_provenance"] = overrides, seen, alts, prov
@@ -205,14 +207,25 @@ def model_reading(doc):
     return {k: v for k, v in out.items() if v is not None}
 
 
+def readings(d):
+    """Every other way to read an AI-read document with a text layer: each alternative value of a mismatched field, and
+    the page alone (the text parser on the text layer, exactly what a text-only check would see)."""
+    if "overrides" not in d:  # not read by the model, or no text layer
+        return []
+    out = [{**d, **alt, "bad_dates": {**(d.get("bad_dates") or {}), **(alt.get("bad_dates") or {})}} for alt in d.get("alt_readings", [])]
+    alone = parse_document(d.get("raw") or "", d.get("name", ""))
+    return out + [{**alone, "kind": alone["kind"] or d["kind"]}]
+
+
 def both_readings(lc, docs, findings):
-    """Run the rules again on each alternative reading of each mismatched field and add every discrepancy that is not
-    already there. Two discrepancies are the same only when rule, document and text are all the same."""
+    """Run the rules again on every other reading of each AI-read document (see readings) and add every discrepancy that
+    is not already there: no discrepancy the page alone raises can be lost, and the AI value can never clear one.
+    Two discrepancies are the same only when rule, document and text are all the same."""
     have = {(f.rule, f.document, f.found) for f in findings if f.severity == DISCREPANCY}
     out = []
     for i, d in enumerate(docs):
-        for alt in d.get("alt_readings", []):
-            for f in run_rules(lc, docs[:i] + [{**d, **alt}] + docs[i + 1:]):
+        for other in readings(d):
+            for f in run_rules(lc, docs[:i] + [other] + docs[i + 1:]):
                 if f.severity == DISCREPANCY and (f.rule, f.document, f.found) not in have:
                     have.add((f.rule, f.document, f.found))
                     out.append(dataclasses.replace(f, found=f.found + " (From another reading of this PDF: see the AI reading check.)"))

@@ -63,7 +63,7 @@ class GuardKeepsPage(unittest.TestCase):
                     if not doc_kind(clean.files[name]):
                         continue
                     others = [(n, t) for n, t in c.docs() if n != name]
-                    alone = check(c.lc_text, c.docs(), use_llm=False)
+                    alone = check(c.lc_text, others + [(name, c.files[name])], use_llm=False)  # same order as the guarded run
                     if alone["verdict"] != "DISCREPANT":
                         continue
                     with mock.patch.object(llm, "_ask", side_effect=[reply_from(clean.files[name]), {"conflicts": []}]), \

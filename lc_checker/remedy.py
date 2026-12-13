@@ -90,7 +90,10 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     left = [f for f in bad if f["remedy"]["action"] != "re-issue"]
     fix_days = max((f["remedy"]["days"] for f in fixable), default=0)
     delay = fix_days + (c["waiver_days"] if left else 0)
-    fix = {"fees": round(sum(f["remedy"]["cost"] for f in fixable) + (c["discrepancy_fee"] if left else 0), 2),
+    per_doc: dict = {}  # one re-issue fixes every discrepancy on that document: charge it once
+    for f in fixable:
+        per_doc[f["document"]] = max(per_doc.get(f["document"], 0), f["remedy"]["cost"])
+    fix = {"fees": round(sum(per_doc.values()) + (c["discrepancy_fee"] if left else 0), 2),
            "days_late": delay, "funding": round(per_day * delay, 2), "fixed": len(fixable), "still_discrepant": len(left)}
     fix["total"] = round(fix["fees"] + fix["funding"], 2)
     return {"assumptions": c, "last_day": str(last_day), "planned_presentation": str(planned) if planned else None,

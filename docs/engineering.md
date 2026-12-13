@@ -35,9 +35,10 @@ Measured on 2026-12-13 with `claude-sonnet-5-5` (the production model, `anthropi
 
 - the rules use the page's value;
 - if the AI value differs from it in anything but case and spacing, or the page has two different values for the same label, the field is a review finding (`ai_page_mismatch`), so the set can never be COMPLIANT;
-- the rules also run on the AI value and on every other page value, and every discrepancy any reading raises is kept. The AI value can never clear a discrepancy the page value raises.
+- the rules also run on the AI value and on every other page value, and on the page alone (exactly what a check without AI would see), and every discrepancy any reading raises is kept. The AI value can never clear a discrepancy the page value raises.
+- the document type works the same way: the type the parser reads from the page's first lines wins over the AI's. A disagreement is a review finding, and the rules also run with the AI's type. So a cover letter whose first lines say "COMMERCIAL INVOICE" is checked as an invoice, and the review asks to check it by eye.
 
-[tests/test_injection.py](../tests/test_injection.py) replays, with no key or network: a reply that obeys the hidden note, one that drops the field, one that adds the injected port to the real one, the real reply recorded from the run above (the model ignored the note), hidden `Port of discharge:` lines placed before the real one, and two readings that each find a different wrong port. In every case the discrepancies of the clean bill of lading stay.
+[tests/test_injection.py](../tests/test_injection.py) replays, with no key or network: a reply that obeys the hidden note, one that drops the field, one that adds the injected port to the real one, the real reply recorded from the run above (the model ignored the note), hidden `Port of discharge:` lines placed before the real one, and two readings that each find a different wrong port. In every case the discrepancies of the clean bill of lading stay. [tests/test_guard_keeps_page.py](../tests/test_guard_keeps_page.py) plants every eval mutation on the page and has the model read the clean text: every discrepancy the page alone raises, an impossible date included, stays.
 
 The rule is strict on purpose, and that has a cost. On the real sample invoice, the model wrote `USD 281,830.68` where the page says `USD 281,830.68 (90% of gross provisional value)`, and the same for the price. Both readings are right, and both fields still become review findings. A line the text layer wraps can also leave the page with half a value; that raises a review, and any discrepancy from the half value is kept.
 
@@ -86,7 +87,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 139 tests, no network, no keys
+python -m unittest                                             # 143 tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)
