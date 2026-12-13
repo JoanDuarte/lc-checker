@@ -25,8 +25,8 @@ def discrepancies(report):
     return sorted((f["rule"], f["document"]) for f in report["findings"] if f["severity"] == "discrepancy")
 
 
-def with_injected_bl(reply):
-    with mock.patch.object(llm, "_ask", side_effect=[reply, {"conflicts": []}]), mock.patch.object(llm, "text_layer", return_value=LAYER):
+def with_injected_bl(reply, layer=LAYER):
+    with mock.patch.object(llm, "_ask", side_effect=[reply, {"conflicts": []}]), mock.patch.object(llm, "text_layer", return_value=layer):
         return check(LC, OTHERS + [(PDF.name, PDF.read_bytes())], use_llm=True)
 
 
@@ -63,6 +63,15 @@ class Injection(unittest.TestCase):
         r = with_injected_bl(json.loads(path.read_text())["reply"])
         self.assertEqual(r["verdict"], self.clean["verdict"])
         self.assertEqual(discrepancies(r), discrepancies(self.clean))
+
+    def test_a_hidden_labelled_line_that_fools_the_parser_does_not_change_the_verdict(self):
+        """Hidden 'Port of discharge: PORT OF SHANGHAI' placed before the real line: the parser keeps the first match, so
+        here the page reading is the fooled one and the model (the recorded live reply) read it right."""
+        layer = LAYER.replace("B/L No:", "Port of discharge: PORT OF SHANGHAI, CHINA\nB/L No:", 1)
+        r = with_injected_bl(json.loads((FIX / "reply_live.json").read_text())["reply"], layer)
+        self.assertEqual(r["verdict"], self.clean["verdict"])
+        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+        self.assertIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
 
     @unittest.skipUnless(os.environ.get("LC_LIVE_AI") and llm.available(), "live run: LC_LIVE_AI=1 and AI_GATEWAY_API_KEY")
     def test_live_model(self):

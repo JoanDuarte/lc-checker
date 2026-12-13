@@ -6,11 +6,12 @@ The model never decides a date, amount or port check, and its reply has no verdi
   2. flags goods descriptions on non-invoice documents that conflict with 45A (UCP 600 Art. 14(e)), as "review".
 """
 import asyncio
+import dataclasses
 import os
 import re
 
 from .parse import FIELD_LABELS, doc_kind, normalize_fields, parse_document
-from .rules import Finding, REVIEW, name
+from .rules import DISCREPANCY, Finding, REVIEW, name, run_rules
 
 MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
 KINDS = ("commercial_invoice", "bill_of_lading", "certificate_of_quality", "certificate_of_weight",
@@ -150,8 +151,9 @@ def same(a, b):
 def page_wins(doc, layer):
     """Prompt-injection guard. Text in a PDF (hidden or not) can tell the model to misread a field or to call the
     presentation compliant. Where the deterministic parser reads a field from the page's own "Label: value" lines,
-    the rules use the page's value; each field where the model said otherwise (or nothing) is kept in doc["overrides"]
-    and becomes a review finding. Scans have no text layer: nothing to compare, the values stay unverified."""
+    the rules use the page's value; each field where the model said otherwise (or nothing) is kept in doc["overrides"],
+    becomes a review finding, and is also checked as the model read it (both_readings), because hidden text can fool
+    the parser too. Scans have no text layer: nothing to compare, the values stay unverified."""
     if not squash(layer):
         return doc
     page = parse_document(layer)
@@ -169,6 +171,17 @@ def page_wins(doc, layer):
                                 + (repr(str(overrides[-1][1])) if overrides[-1][1] not in (None, "", []) else "nothing")}
     doc["overrides"] = overrides
     return doc
+
+
+def both_readings(lc, docs, findings):
+    """Where the page overrode the model, run the rules again on the model's reading and add the discrepancies only that
+    reading finds: a disagreement may never leave fewer discrepancies than either reading alone."""
+    if not any(d.get("overrides") for d in docs):
+        return []
+    alt = [{**d, **{f: model for f, model, _ in d.get("overrides", [])}} for d in docs]
+    have = {(f.rule, f.document) for f in findings if f.severity == DISCREPANCY}
+    return [dataclasses.replace(f, found=f.found + " (As the AI read the PDF; the page's text says otherwise: see the AI reading check.)")
+            for f in run_rules(lc, alt) if f.severity == DISCREPANCY and (f.rule, f.document) not in have]
 
 
 def override_findings(docs):
