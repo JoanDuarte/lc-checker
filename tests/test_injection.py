@@ -83,14 +83,74 @@ class Injection(unittest.TestCase):
         self.assertEqual(discrepancies(r), discrepancies(self.clean))
         self.assertIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
 
-    def test_a_shorter_correct_reading_is_not_a_mismatch(self):
-        """Review finding 3 on 2e44643: 'Durban' for 'Durban, South Africa' is a correct, shorter reading. It must not
-        raise ai_page_mismatch, which would turn a compliant set into REVIEW."""
+    def test_any_difference_from_the_page_is_a_mismatch_and_shows_the_page_value(self):
+        """Strict rule (round 2): only case and spacing may differ. 'Durban' for 'Durban, South Africa' is a review, and
+        the document view shows the page's value, not the model's (review nit 7 on cc7218c)."""
         reply = json.loads((FIX / "reply_live.json").read_text())["reply"]
         reply["port_of_loading"] = {"value": "Durban", "quote": "Port of loading: Durban", "page": 1}
+        reply["vessel"]["value"] = reply["vessel"]["value"].lower()  # case only: not a mismatch
+        r = with_injected_bl(reply)
+        found = " ".join(f["found"] for f in r["findings"] if f["rule"] == "ai_page_mismatch")
+        self.assertIn("port_of_loading", found)
+        self.assertNotIn("vessel", found)
+        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+        bl = next(d for d in r["documents"] if d["name"] == PDF.name)
+        self.assertEqual(bl["provenance"]["port_of_loading"]["value"], "Durban, South Africa")
+
+    def test_a_hidden_first_line_that_contains_the_real_value_does_not_clear_a_discrepancy(self):
+        """Review finding 1 on cc7218c: hidden 'Port of discharge: PORT OF SHANGHAI (Tianjin Xingang, China)' placed
+        first, the model reads the real line. The page has two values for one label: review, and the discrepancy stays."""
+        layer = LAYER.replace("B/L No:", "Port of discharge: PORT OF SHANGHAI (Tianjin Xingang, China)\nB/L No:", 1)
+        r = with_injected_bl(json.loads((FIX / "reply_live.json").read_text())["reply"], layer)
+        self.assertEqual(r["verdict"], self.clean["verdict"])
+        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+        self.assertIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
+
+    def test_every_discrepancy_is_kept_when_the_readings_differ(self):
+        """Review finding 3 on cc7218c: the page reading finds a wrong port of loading, only the model reading finds the
+        wrong port of discharge. Both are ('ports', 'Bill of lading'); both must stay."""
+        layer = LAYER.replace("Port of loading: Durban, South Africa", "Port of loading: Richards Bay, South Africa") \
+                     .replace("Port of discharge: Tianjin Xingang, China", "Port of discharge: Shanghai, China")
+        r = with_injected_bl(json.loads((FIX / "reply_live.json").read_text())["reply"], layer)
+        ports = [f["found"] for f in r["findings"] if f["rule"] == "ports" and f["severity"] == "discrepancy"]
+        self.assertEqual(len(ports), 2, ports)
+        self.assertTrue(any("Richards Bay" in f for f in ports) and any("Tianjin" in f for f in ports))
+
+    def test_a_wrapped_page_value_is_flagged_and_its_discrepancy_kept(self):
+        """Review finding 4 on cc7218c, decided the strict way: if the text layer wraps a field, the parser keeps the first
+        half and the model the full value. The AI value may not clear what the page value raises, so the field is a
+        review that names both values, and the set is never COMPLIANT."""
+        full = "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore"
+        layer = LAYER.replace("Description: " + full, "Description: 5 x 20ft containers said to contain\n125 big bags of high grade lead/silver ore")
+        r = with_injected_bl(json.loads((FIX / "reply_live.json").read_text())["reply"], layer)
+        found = " ".join(f["found"] for f in r["findings"] if f["rule"] == "ai_page_mismatch")
+        self.assertIn("said to contain", found)
+        self.assertIn("lead/silver ore", found)
+        self.assertNotEqual(r["verdict"], "COMPLIANT")
+
+    def test_none_on_the_page_matches_a_model_null(self):
+        """Review nit 5 on cc7218c: 'Port of transhipment: None' and a model null both mean no transhipment."""
+        reply = json.loads((FIX / "reply_live.json").read_text())["reply"]
+        reply["transhipment_port"] = {"value": None, "quote": None, "page": None}
         r = with_injected_bl(reply)
         self.assertNotIn("ai_page_mismatch", [f["rule"] for f in r["findings"]])
-        self.assertEqual(discrepancies(r), discrepancies(self.clean))
+
+    def test_the_mismatch_message_reads_like_the_documents(self):
+        """Review nit 6 on cc7218c: no Python reprs (datetime.date(...), 124800.0) in what the examiner reads."""
+        reply = json.loads((FIX / "reply_live.json").read_text())["reply"]
+        reply["on_board_date"] = {"value": "2026-10-20", "quote": "Shipped on board date: 2026-10-20", "page": 1}
+        reply["gross_weight_kg"] = {"value": "124,000", "quote": "Gross weight (kg): 124,000", "page": 1}
+        r = with_injected_bl(reply)
+        found = next(f["found"] for f in r["findings"] if f["rule"] == "ai_page_mismatch")
+        self.assertNotIn("datetime", found)
+        self.assertIn('"2026-10-20"', found)
+        self.assertIn('"124,800"', found)
+
+    def test_the_docs_say_what_the_guard_does_not_cover(self):
+        """Review finding 2 on cc7218c: a field with no labelled line on the page keeps the model's value, so the
+        README and the engineering doc must not claim more than the guard does."""
+        for doc in (ROOT / "README.md", ROOT / "docs" / "engineering.md"):
+            self.assertIn("not covered by the guard", doc.read_text(), doc.name)
 
     def test_the_model_reading_is_kept_for_scoring(self):
         """Review finding 2 on 2e44643: eval/run_pdf.py scored values after the guard, i.e. the parser against itself.
