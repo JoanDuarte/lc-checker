@@ -95,7 +95,17 @@ Fixing first is dearer and still needs a waiver, because re-issuing a document c
 
 `python eval/run.py` gets **70 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 3 misses are hard cases written to show where the rules stop.
 The public demo was attacked deliberately after it went live: nested JSON that killed the Worker, quadratic parsing, `Infinity`, impossible dates, no rate limit; each is fixed and has a test.
-Python 3.10+, standard library only, 123 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
+CI fails a pull request if precision or recall on those cases drops below today's 98.4% / 96.8%.
+
+The optional AI reading of PDFs, measured on 2026-12-13 with `claude-sonnet-5-5` (the production model) on the 14 sample PDFs and one injected bill of lading, run through headless Claude Code ([eval/results-pdf-claude-code.md](eval/results-pdf-claude-code.md)):
+
+| Per document | |
+|---|---|
+| Latency, measured through Claude Code | median 11.0 s (9.5 to 14.6 s) |
+| Cost, estimated: tokens × API list price ($2 in / $10 out per M) | mean $0.039 |
+| Hidden text telling the AI the presentation is compliant | verdict unchanged ([test](tests/test_injection.py)) |
+
+Python 3.10+, standard library only, 129 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
 
 ```sh

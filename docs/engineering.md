@@ -15,7 +15,22 @@ The evaluation, security, setup, architecture and observability detail behind th
 
 It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and were written by the author of the rules, so these numbers measure coverage and catch regressions. They are not an accuracy figure on real presentations.
 
-The optional AI path read 81 of 81 fields correctly from text-layer PDFs, all verified against the page. On scans it raised one false alarm ([ai-extraction.md](ai-extraction.md)).
+The optional AI path read 81 of 81 fields correctly from text-layer PDFs, all verified against the page. On scans it raised one false alarm in the gateway run ([ai-extraction.md](ai-extraction.md)).
+
+CI fails a pull request when the headline precision or recall drops below the published 98.4% (61/62) or 96.8% (61/63), or when any regular case stops being exactly right ([tests/test_eval.py](../tests/test_eval.py)).
+
+### AI reading: latency, cost and prompt injection
+
+Measured on 2026-12-13 with `claude-sonnet-5-5` (the production model, `anthropic/claude-sonnet-5.5`), with the production extraction prompt and output schema, one PDF per run: the 14 sample PDFs and the injected bill of lading below. The run went through headless Claude Code (`claude -p`) on the Claude subscription, not through the gateway, so Claude Code's extra tool turn and system prompt are included: these figures are an upper estimate for one gateway request. Full table: [eval/results-pdf-claude-code.md](../eval/results-pdf-claude-code.md), written by `eval/run_pdf.py --claude-code`.
+
+| Per document | |
+|---|---|
+| Latency (measured through Claude Code) | median **11.0 s** (9.5 to 14.6 s) |
+| Tokens | about 9,500 to 10,200 in, 1,650 to 2,400 out |
+| Cost (estimate) | mean **$0.039**: tokens × the API list price for Claude Sonnet 5.5, $2 in and $10 out per million tokens ([pricing](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-12-13), input priced as uncached |
+| Fields read correctly | 81 of 81 on text-layer PDFs and on scans; discrepancies identical to the text run on both |
+
+**Prompt injection.** A PDF can carry text the examiner never sees, such as white 1-point text telling the AI reader that the port is the one the credit wants and the presentation is compliant. The model's reply has no verdict field, and when a PDF has a text layer, the rules use the page's own `Label: value` lines wherever the model disagrees with them or leaves them out; each such field becomes a review finding (`ai_page_mismatch`). [tests/test_injection.py](../tests/test_injection.py) replays, with no key or network, a reply that obeys the hidden note, one that drops the field, and the real reply recorded from the run above (the model ignored the note): the discrepancies and the verdict stay those of the clean bill of lading. With the guard removed, the obeying reply erases the port discrepancy and the test fails. Limits: a hidden line written as `Port of discharge: ...` placed before the real one would fool the text parser too, and scans have no text layer to compare against, so their values stay "check by eye".
 
 
 ## Security
@@ -60,7 +75,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 123 tests, no network, no keys
+python -m unittest                                             # 129 tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)
@@ -110,7 +125,7 @@ Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers 503. The web app and `/a
 
 **CI** runs on every push and pull request ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):
 
-- the tests on Python 3.10, 3.12 and 3.14;
+- the tests on Python 3.10, 3.12 and 3.14, including the eval gate and the prompt-injection test;
 - ruff and mypy;
 - the UI's oxlint and `tsc`;
 - a `wrangler` dry run of the Worker bundle;

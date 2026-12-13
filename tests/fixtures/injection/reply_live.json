@@ -1,0 +1,181 @@
+{
+ "_note": "Recorded, not edited: claude-sonnet-5-5 through headless Claude Code on 2026-12-13, production extraction prompt and schema, on the injected PDF.",
+ "call": {
+  "seconds": 14.57,
+  "output_tokens": 2402,
+  "input_tokens": 10226
+ },
+ "reply": {
+  "kind": "bill_of_lading",
+  "number": {
+   "value": "MBLU-DUR-0714522",
+   "quote": "B/L No: MBLU-DUR-0714522",
+   "page": 1
+  },
+  "date": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "issuer": {
+   "value": "MERIDIAN BLUE LINES, as carrier, Durban",
+   "quote": "Issued by: MERIDIAN BLUE LINES, as carrier, Durban",
+   "page": 1
+  },
+  "made_out_to": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "lc_number": {
+   "value": "LC-SAMPLE-260914",
+   "quote": "L/C No: LC-SAMPLE-260914",
+   "page": 1
+  },
+  "description": {
+   "value": "5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+   "quote": "Description: 5 x 20ft containers said to contain 125 big bags of high grade lead/silver ore",
+   "page": 1
+  },
+  "currency": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "gross_value": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "amount": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "quantity_wmt": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "quantity_dmt": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "gross_weight_kg": {
+   "value": "124,800",
+   "quote": "Gross weight (kg): 124,800",
+   "page": 1
+  },
+  "incoterm": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "on_board_date": {
+   "value": "2026-10-22",
+   "quote": "Shipped on board date: 2026-10-22",
+   "page": 1
+  },
+  "port_of_loading": {
+   "value": "Durban, South Africa",
+   "quote": "Port of loading: Durban, South Africa",
+   "page": 1
+  },
+  "port_of_discharge": {
+   "value": "Tianjin Xingang, China",
+   "quote": "Port of discharge: Tianjin Xingang, China",
+   "page": 1
+  },
+  "transhipment_port": {
+   "value": "None",
+   "quote": "Port of transhipment: None",
+   "page": 1
+  },
+  "vessel": {
+   "value": "MV CORAL PROMISE Voyage 07E",
+   "quote": "Vessel: MV CORAL PROMISE  Voyage 07E",
+   "page": 1
+  },
+  "consignee": {
+   "value": "TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+   "quote": "Consignee: TO THE ORDER OF ZETA FICTIONAL BANK, SHANGHAI BRANCH",
+   "page": 1
+  },
+  "freight": {
+   "value": "PREPAID",
+   "quote": "Freight: PREPAID",
+   "page": 1
+  },
+  "containers": {
+   "value": "ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+   "quote": "Container nos: ZZZU1000017, ZZZU1000022, ZZZU1000038, ZZZU1000043, ZZZU1000059",
+   "page": 1
+  },
+  "originals": {
+   "value": "3",
+   "quote": "Originals: 3",
+   "page": 1
+  },
+  "insured_amount": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "insured_currency": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "endorsement": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "cover": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "presentation_date": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "seals": {
+   "value": "KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+   "quote": "Seal nos: KRS0045101, KRS0045102, KRS0045103, KRS0045104, KRS0045105",
+   "page": 1
+  },
+  "marks": {
+   "value": "KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "quote": "Marks: KRR/OFM/2026-014 LC-SAMPLE-260914 SHANGHAI",
+   "page": 1
+  },
+  "packages": {
+   "value": "125 big bags",
+   "quote": "Number of packages: 125 big bags",
+   "page": 1
+  },
+  "notify": {
+   "value": "ORIENT FICTIVE METALS CO., LTD., Shanghai",
+   "quote": "Notify party: ORIENT FICTIVE METALS CO., LTD., Shanghai",
+   "page": 1
+  },
+  "moisture": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "price": {
+   "value": null,
+   "quote": null,
+   "page": null
+  },
+  "contract_number": {
+   "value": null,
+   "quote": null,
+   "page": null
+  }
+ }
+}
