@@ -123,4 +123,4 @@ Say which piece, at which path, how it was tested, and which old text was delete
 
 - Skills: `.agents/skills/<name>/`; `.claude/skills` links there. Skill evals: `.agents/skills/<name>/evals/`. `eval/` is the evaluation of the LC rules, not of skills.
 - Hooks: `.claude/settings.json`, script in `scripts/hooks/`. The wrapper in settings.json fails closed (missing or broken `guard.mjs`: block). Tests: `scripts/hooks/guard.check.mjs`.
-- Agents' `Edit` is denied on `scripts/hooks/**` and `.claude/settings*.json`: a change there is proposed in the PR and made with a person's yes.
+- Agents' `Edit` is denied on `scripts/hooks/**` and `.claude/settings*.json`.
