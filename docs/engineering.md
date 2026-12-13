@@ -31,18 +31,20 @@ Measured on 2026-12-13 with `claude-sonnet-5-5` (the production model, `anthropi
 | Fields read correctly (the model's own reading, before the guard below) | 81 of 81 on text-layer PDFs and on scans; discrepancies identical to the text run on both |
 | Fields the strict guard flags for review | 2 on the text-layer invoice (amount and price written without the page's note in brackets); 0 on scans, which it can't check |
 
+**A person must confirm.** Whenever any document of a presentation was read by the AI, the verdict is at best `REVIEW`, with the finding "Read with AI: a person must confirm" (`ai_read`). Discrepancies are still `DISCREPANT`. This holds in one place, `findings_for`, that every AI-path verdict goes through, so no injection can produce `COMPLIANT`, whatever the guard below misses. [tests/test_ai_cap.py](../tests/test_ai_cap.py) tries a hidden line with the same label, one with a synonym label the parser tries first, and 800 hidden lines: each ends in `REVIEW` or `DISCREPANT`.
+
 **Prompt injection.** A PDF can carry text the examiner never sees, such as white 1-point text telling the AI reader that the port is the one the credit wants and the presentation is compliant. The model's reply has no verdict field. When a document has a text layer (a text-layer PDF, or free text the parser could not classify), a strict rule applies to every field the page states on a `Label: value` line:
 
 - the rules use the page's value;
-- if the AI value differs from it in anything but case and spacing, or the page has two different values for the same label, the field is a review finding (`ai_page_mismatch`), so the set can never be COMPLIANT;
-- the rules also run on the AI value and on every other page value, and on the page alone (exactly what a check without AI would see), and every discrepancy any reading raises is kept. The AI value can never clear a discrepancy the page value raises.
-- the document type works the same way: the type the parser reads from the page's first lines wins over the AI's. A disagreement is a review finding, and the rules also run with the AI's type. So a cover letter whose first lines say "COMMERCIAL INVOICE" is checked as an invoice, and the review asks to check it by eye.
+- if the AI value differs from it in anything but case and spacing, or the page has two different values for the same label, the field is a review finding (`ai_page_mismatch`) that names both values;
+- the rules also run on the AI value, on up to 3 other page values for that label (more are counted, not run, so hidden lines cannot flood the report), and on the page alone (what a check without AI would see; a field with no labelled line keeps the AI value there when the page shows it, so it raises no false "missing"), and every discrepancy any reading raises is kept. The AI value can never clear a discrepancy the page value raises.
+- the document type works the same way: the type the parser reads from the page's first lines wins over the AI's. A disagreement is a review finding; the rules do not run with the AI's type, since a wrong type alone would only report the document as missing. So a cover letter whose first lines say "COMMERCIAL INVOICE" is checked as an invoice, and the review asks to check it by eye.
 
 [tests/test_injection.py](../tests/test_injection.py) replays, with no key or network: a reply that obeys the hidden note, one that drops the field, one that adds the injected port to the real one, the real reply recorded from the run above (the model ignored the note), hidden `Port of discharge:` lines placed before the real one, and two readings that each find a different wrong port. In every case the discrepancies of the clean bill of lading stay. [tests/test_guard_keeps_page.py](../tests/test_guard_keeps_page.py) plants every eval mutation on the page and has the model read the clean text: every discrepancy the page alone raises, an impossible date included, stays.
 
 The rule is strict on purpose, and that has a cost. On the real sample invoice, the model wrote `USD 281,830.68` where the page says `USD 281,830.68 (90% of gross provisional value)`, and the same for the price. Both readings are right, and both fields still become review findings. A line the text layer wraps can also leave the page with half a value; that raises a review, and any discrepancy from the half value is kept.
 
-**Not covered by the guard:** fields with no labelled line on the page (a stamp, a table cell, free prose) keep the AI value, and a quote from hidden text still counts as "verified" because hidden text is in the text layer. Scans have no text layer at all, so their values stay "check by eye". Text that fools both the parser and the model the same way also gets through.
+**Not covered by the guard:** fields with no labelled line on the page (a stamp, a table cell, free prose) keep the AI value, and a quote from hidden text still counts as "verified" because hidden text is in the text layer. Scans have no text layer at all, so their values stay "check by eye". Text that fools both the parser and the model the same way also gets through, such as a hidden line with a synonym label the parser tries first. In all these cases the set is still `REVIEW` at best, so a person checks it.
 
 
 ## Security
@@ -87,7 +89,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 143 tests, no network, no keys
+python -m unittest                                             # 153 tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)

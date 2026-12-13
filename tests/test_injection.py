@@ -91,8 +91,8 @@ class Injection(unittest.TestCase):
         reply["vessel"]["value"] = reply["vessel"]["value"].lower()  # case only: not a mismatch
         r = with_injected_bl(reply)
         found = " ".join(f["found"] for f in r["findings"] if f["rule"] == "ai_page_mismatch")
-        self.assertIn("port_of_loading", found)
-        self.assertNotIn("vessel", found)
+        self.assertIn("Port of loading", found)
+        self.assertNotIn("Vessel", found)
         self.assertEqual(discrepancies(r), discrepancies(self.clean))
         bl = next(d for d in r["documents"] if d["name"] == PDF.name)
         self.assertEqual(bl["provenance"]["port_of_loading"]["value"], "Durban, South Africa")

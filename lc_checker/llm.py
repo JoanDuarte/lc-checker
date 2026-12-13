@@ -132,6 +132,7 @@ def extract(text=None, pdf_bytes=None):
     doc["raw"] = layer or ""
     doc["text_layer"] = bool(squash(layer))  # False for a scan: rules that look for text on the page cannot decide
     doc["provenance"] = provenance
+    doc["ai_read"] = True  # the verdict can never be COMPLIANT (cap_finding)
     return page_wins(doc, layer)
 
 
@@ -157,15 +158,19 @@ def plain(value):
     return "" if v in ABSENT else v
 
 
+MAX_ALTS = 3  # other page values per field that get their own run of the rules: hidden lines cannot flood the report
+
+
 def page_wins(doc, layer):
     """Prompt-injection guard, for documents with a text layer. Text in a PDF, hidden or not, can tell the model to
     misread a field or to call the presentation compliant, and hidden text can fool the text parser as well.
 
     For every field the page has on a "Label: value" line, the rules use the page's value. The field is a mismatch
-    (doc["overrides"], one review finding, so the set can never be COMPLIANT) when the model's value differs from it in
+    (doc["overrides"], one review finding that names it) when the model's value differs from it in
     anything but case and spacing, or when the page has more than one value for that label. For each mismatch the rules
-    also run on the model's value and on every other page value (doc["alt_readings"]), and every discrepancy any reading
-    finds is kept: the AI value can never clear a discrepancy the page value raises.
+    also run on the model's value and on up to MAX_ALTS other page values (doc["alt_readings"]), and every discrepancy any
+    reading finds is kept: the AI value can never clear a discrepancy the page value raises. Whatever this guard misses,
+    the set is still never COMPLIANT (cap_finding).
 
     Not covered: fields with no labelled line on the page keep the model's value, and scans have no text layer."""
     if not squash(layer):
@@ -176,7 +181,6 @@ def page_wins(doc, layer):
     if page["kind"] and page["kind"] != doc["kind"]:
         overrides.append(("kind", doc["kind"] or "", [page["kind"]]))
         seen["kind"] = doc["kind"]
-        alts.append({"kind": doc["kind"]})
         doc["kind"] = page["kind"]
     for f in FIELD_LABELS:
         if f not in page["provenance"]:
@@ -188,8 +192,9 @@ def page_wins(doc, layer):
             continue
         overrides.append((f, model or "", values))
         seen[f] = doc.get(f)
-        alts.append({f: doc.get(f)})
-        alts += [normalize_fields({f: v}) for v in values[1:]]  # may carry bad_dates for an impossible date
+        bad = (doc.get("bad_dates") or {}).pop(f, None)  # the model's impossible date belongs to the model's reading
+        alts.append({f: doc.get(f), **({"bad_dates": {f: bad}} if bad else {})})
+        alts += [normalize_fields({f: v}) for v in values[1:1 + MAX_ALTS]]  # may carry bad_dates for an impossible date
         doc[f] = page[f]
         if f in (page.get("bad_dates") or {}):  # the page's impossible date stays a discrepancy
             doc.setdefault("bad_dates", {})[f] = page["bad_dates"][f]
@@ -213,8 +218,19 @@ def readings(d):
     if "overrides" not in d:  # not read by the model, or no text layer
         return []
     out = [{**d, **alt, "bad_dates": {**(d.get("bad_dates") or {}), **(alt.get("bad_dates") or {})}} for alt in d.get("alt_readings", [])]
-    alone = parse_document(d.get("raw") or "", d.get("name", ""))
-    return out + [{**alone, "kind": alone["kind"] or d["kind"]}]
+    page = parse_document(d.get("raw") or "", d.get("name", ""))
+    alone = {**d, "bad_dates": dict(page.get("bad_dates") or {})}
+    for f in FIELD_LABELS:
+        if f in page["provenance"]:
+            alone[f] = page.get(f)
+        elif (d["provenance"].get(f) or {}).get("status") != "verified":
+            alone[f] = None  # the page does not show the AI's value: a check without AI would find nothing there
+        elif f in (d.get("bad_dates") or {}):
+            alone["bad_dates"][f] = d["bad_dates"][f]  # no labelled line, but the page shows it: the AI value stands
+    return out + [alone]
+
+
+ANOTHER_READING = " (From another reading of this PDF: see the AI reading check.)"
 
 
 def both_readings(lc, docs, findings):
@@ -228,8 +244,28 @@ def both_readings(lc, docs, findings):
             for f in run_rules(lc, docs[:i] + [other] + docs[i + 1:]):
                 if f.severity == DISCREPANCY and (f.rule, f.document, f.found) not in have:
                     have.add((f.rule, f.document, f.found))
-                    out.append(dataclasses.replace(f, found=f.found + " (From another reading of this PDF: see the AI reading check.)"))
+                    out.append(dataclasses.replace(f, found=f.found + ANOTHER_READING))
     return out
+
+
+def said(f, model, values):
+    """One mismatch as the examiner reads it: the document's own label and names, no internal ids."""
+    show = (lambda v: name(v)) if f == "kind" else (lambda v: v)
+    label = "Document type" if f == "kind" else FIELD_LABELS[f][0].capitalize()
+    more = len(values) - 1 - MAX_ALTS
+    page = " and ".join(f'"{show(v)}"' for v in values[:1 + MAX_ALTS]) + (f" and {more} more" if more > 0 else "")
+    return f"{label}: the AI read " + (f'"{show(model)}"' if model else "nothing") + ", the page says " + page
+
+
+def cap_finding(docs):
+    """Whenever a field was read by the AI, a person must confirm: the set can be REVIEW or DISCREPANT, never COMPLIANT."""
+    read = [d.get("name", "?") for d in docs if d.get("ai_read")]
+    if not read:
+        return []
+    return [Finding("ai_read", REVIEW, ", ".join(read), "AI reading",
+                    "Read with AI: a person must confirm. " + ", ".join(read) + " were read by an AI model, which can misread "
+                    "a field or follow text hidden in a PDF, so this set is never reported as compliant.",
+                    "Check the AI-read fields against the documents by eye before presenting.")]
 
 
 def override_findings(docs):
@@ -237,8 +273,7 @@ def override_findings(docs):
     out = []
     for d in docs:
         if d.get("overrides"):
-            what = "; ".join(f'{f}: the AI read "{m or "nothing"}", the page says ' + " and ".join(f'"{v}"' for v in vals)
-                             for f, m, vals in d["overrides"])
+            what = "; ".join(said(f, m, vals) for f, m, vals in d["overrides"])
             out.append(Finding("ai_page_mismatch", REVIEW, name(d["kind"]) if d["kind"] else d.get("name", "?"), "AI reading check",
                                f"The AI reading of {d.get('name', 'this document')} does not match the document's own text, so "
                                f"the rules used the text and kept every discrepancy any reading raises. {what}. The PDF may "

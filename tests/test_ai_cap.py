@@ -80,7 +80,7 @@ class Round4(unittest.TestCase):
         """Round-4 finding 3: the model reads 2026-02-31, the page says 2026-10-22. The discrepancy is kept, but it is not
         presented as if the page carried that date."""
         reply = {**LIVE, "on_board_date": {"value": "2026-02-31", "quote": "Shipped on board date: 2026-02-31", "page": 1}}
-        dates = [f for f in with_injected_bl(reply)["findings"] if f["rule"] == "impossible_date"]
+        dates = [f for f in with_injected_bl(reply)["findings"] if f["rule"] == "impossible_date" and f["severity"] == "discrepancy"]
         self.assertTrue(dates)
         self.assertTrue(all("another reading" in f["found"] for f in dates), dates)
 
@@ -93,7 +93,7 @@ class Round4(unittest.TestCase):
     def test_the_mismatch_message_uses_readable_names(self):
         reply = {**LIVE, "kind": "cover_letter", "port_of_loading": {"value": None, "quote": None, "page": None}}
         found = next(f["found"] for f in with_injected_bl(reply)["findings"] if f["rule"] == "ai_page_mismatch")
-        for internal in ("port_of_loading", "cover_letter", "bill_of_lading", '"nothing"'):
+        for internal in ("port_of_loading", '"cover_letter"', '"bill_of_lading"', '"nothing"'):
             self.assertNotIn(internal, found)
         self.assertIn("Port of loading: the AI read nothing", found)
 

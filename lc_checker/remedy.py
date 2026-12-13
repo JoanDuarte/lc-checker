@@ -5,6 +5,7 @@ cost of funds: pass `costs={...}` to override. The report lists the values used.
 """
 from datetime import timedelta
 
+from .llm import ANOTHER_READING
 from .rules import DISCREPANCY
 
 DEFAULT_COSTS = {
@@ -90,10 +91,11 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     left = [f for f in bad if f["remedy"]["action"] != "re-issue"]
     fix_days = max((f["remedy"]["days"] for f in fixable), default=0)
     delay = fix_days + (c["waiver_days"] if left else 0)
-    per_doc: dict = {}  # one re-issue fixes every discrepancy on that document: charge it once
-    for f in fixable:
-        per_doc[f["document"]] = max(per_doc.get(f["document"], 0), f["remedy"]["cost"])
-    fix = {"fees": round(sum(per_doc.values()) + (c["discrepancy_fee"] if left else 0), 2),
+    main = {f["document"] for f in fixable if ANOTHER_READING not in f["found"]}
+    for f in fixable:  # another reading of a document already being re-issued: the same re-issue fixes it
+        if ANOTHER_READING in f["found"] and f["document"] in main:
+            f["remedy"] = {**f["remedy"], "cost": 0.0, "note": "Fixed by the same re-issue as the other finding on this document."}
+    fix = {"fees": round(sum(f["remedy"]["cost"] for f in fixable) + (c["discrepancy_fee"] if left else 0), 2),
            "days_late": delay, "funding": round(per_day * delay, 2), "fixed": len(fixable), "still_discrepant": len(left)}
     fix["total"] = round(fix["fees"] + fix["funding"], 2)
     return {"assumptions": c, "last_day": str(last_day), "planned_presentation": str(planned) if planned else None,

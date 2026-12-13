@@ -103,11 +103,11 @@ The optional AI reading of PDFs, measured on 2026-12-13 with `claude-sonnet-5-5`
 |---|---|
 | Latency, measured through Claude Code | median 11.0 s (9.5 to 14.6 s) |
 | Cost, estimated: tokens × API list price ($2 in / $10 out per M) | mean $0.039 |
-| Hidden text telling the AI the presentation is compliant | in the tested cases, every discrepancy of the clean document is kept ([test](tests/test_injection.py)) |
+| Hidden text telling the AI the presentation is compliant | never COMPLIANT; in the tested cases, every discrepancy of the clean document is kept ([test](tests/test_injection.py)) |
 
-For a field the page states on a `Label: value` line, the rules use the page's value. Any other AI reading of that field is a review finding, and its discrepancies are kept too. The document type read from the page's first lines wins the same way. Fields with no labelled line, and every field of a scan, are not covered by the guard: there the AI value stands. The strict rule also flags correct readings: 2 fields of the sample invoice. Details: [docs/engineering.md](docs/engineering.md#ai-reading-latency-cost-and-prompt-injection).
+**A presentation with any document read by the AI always needs a person to confirm it.** Its verdict is `REVIEW` ("read with AI: a person must confirm") or `DISCREPANT`, never `COMPLIANT`, because a model can misread a field or follow text hidden in a PDF. For a field the page states on a `Label: value` line, the rules use the page's value. Any other AI reading of that field is a review finding, and its discrepancies are kept too. The document type read from the page's first lines wins the same way. Fields with no labelled line, and every field of a scan, are not covered by the guard: there the AI value stands, and the person who confirms checks it. The strict rule also flags correct readings: 2 fields of the sample invoice. Details: [docs/engineering.md](docs/engineering.md#ai-reading-latency-cost-and-prompt-injection).
 
-Python 3.10+, standard library only, 143 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
+Python 3.10+, standard library only, 153 tests; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
 
 ```sh

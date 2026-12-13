@@ -189,7 +189,8 @@ def main():
                   f"({len(found)} found, {len(want)} expected).", "",
                   "| document | kind | correct | wrong | missing | not on the document | provenance |", "|---|---|---|---|---|---|---|", *rows, ""]
         if found != want:
-            lines += [f"Missed: {sorted(set(want) - set(found))}", f"Extra: {sorted(set(found) - set(want))}", ""]
+            lines += [f"Missed: {sorted((Counter(want) - Counter(found)).elements())}",  # counts, as found != want compares
+                      f"Extra: {sorted((Counter(found) - Counter(want)).elements())}", ""]
         if via_cc:
             lines += [f"Prompt-injection guard: the AI value differed from the page's labelled line (beyond case and spacing) on "
                       f"{len(guarded)} fields of this set{': ' + ', '.join(guarded) if guarded else ''}. Each one is a review "
