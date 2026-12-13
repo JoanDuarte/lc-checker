@@ -134,7 +134,7 @@ def latest_shipment(lc, docs):
 def ports(lc, docs):
     out = []
     for d in docs:
-        for field, lc_field, ref in (("port_of_loading", "port_of_loading", "44E"),):  # THROWAWAY: port of discharge no longer checked
+        for field, lc_field, ref in (("port_of_loading", "port_of_loading", "44E"), ("port_of_discharge", "port_of_discharge", "44F")):
             val = d.get(field)
             want = norm(lc[lc_field]).replace("PORT OF ", "").split(",")[0].split()[:1]  # e.g. ["DURBAN"]; [] if 44E/44F is empty
             if not val or not want:
