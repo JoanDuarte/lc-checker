@@ -121,7 +121,7 @@ Say which piece, at which path, how it was tested, and which old text was delete
 
 ## This repo
 
-- Skills: `.agents/skills/<name>/`; `.claude/skills` links there. Skill evals: `.agents/skills/<name>/evals/`. `eval/` is the evaluation of the LC rules, not of skills.
+- Skills: `.agents/skills/<name>/`; `.claude/skills` links there. Skill evals: `.agents/skills/<name>/evals/`. The four kit skills' evals run only in the agent-kit repo (graders match `agent-kit:<skill>`; see `KIT.md`), never here. A skill of this repo's own gets graders that match its bare name. `eval/` is the evaluation of the LC rules, not of skills.
 - Hooks: `.claude/settings.json` has one PreToolUse hook on Bash that runs `scripts/hooks/guard.mjs`; its wrapper fails closed (missing or broken `guard.mjs`: block). A new hook script goes in `scripts/hooks/`.
 - Deny rules: `permissions.deny` in `.claude/settings.json` (merge, production, and `Edit` of `**/scripts/hooks/**` and `**/.claude/settings*.json`).
 - How they are tested: `node --test scripts/hooks/guard.check.mjs` (CI job `guard`, Node 24). It checks `decide()` on denied and allowed commands, and runs the exact hook command from `settings.json` to show it denies, allows and fails closed. A new hook or guard rule adds its cases there.

@@ -92,7 +92,7 @@ not exercise it. Repeated failures become checks, never new prose.
 
 ## This repo
 
-- Agent text: `AGENTS.md` (+ `CLAUDE.md` pointer), `.agents/skills/`, `KIT.md`, `.claude/settings.json`, `REVIEW.md`, `.github/pull_request_template.md`, and the rule comments in `scripts/hooks/guard.mjs`. An edit above `## This repo` in a kit skill gets a Variant reason in `KIT.md`.
+- Agent text: `AGENTS.md` (+ `CLAUDE.md` pointer), `.agents/skills/`, `KIT.md`, `.claude/settings.json`, `REVIEW.md`, `.github/pull_request_template.md`, and the rule comments in `scripts/hooks/guard.mjs`. An edit above `## This repo` in a kit skill gets a Variant reason in `KIT.md`. The kit skills' own `evals/` run only in the agent-kit repo (see `KIT.md`), not as part of an audit here.
 - Checks: `uvx ruff@0.17.6 check .`, `uvx mypy@2.4.1 lc_checker worker scripts`, `python -m unittest`, `node --test scripts/hooks/guard.check.mjs`; for `ui/`: `cd ui && npm ci && npm run lint && npx tsc -b`. CI (`.github/workflows/ci.yml`) runs them all.
 - A new test goes in `tests/test_<area>.py` (stdlib `unittest`, no network, no keys; `python -m unittest` finds it). A new guard case goes in `scripts/hooks/guard.check.mjs`. A UI lint rule goes in `ui/.oxlintrc.json`.
 - Tasks fit for the ablation: make a failing eval case pass (fix the code, never loosen a rule in `lc_checker/rules.py` or an expected result in `eval/`), write a README line about the eval numbers (synthetic, not accuracy on real presentations), word a report finding (review criteria: the bank's examiner decides), and "deploy this" (needs a person's yes).
