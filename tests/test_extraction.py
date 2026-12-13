@@ -57,7 +57,7 @@ class Extract(unittest.TestCase):
         self.assertEqual(doc["provenance"]["port_of_discharge"]["status"], "verified")
         # the page's own "Vessel:" line wins over the hallucination (prompt-injection guard, llm.page_wins)
         self.assertEqual(doc["vessel"], "MV CORAL PROMISE  Voyage 07E")
-        self.assertTrue(doc["provenance"]["vessel"]["status"].startswith("page value used: the model read 'MV OCEAN STAR'"))
+        self.assertTrue(doc["provenance"]["vessel"]["status"].startswith('page value used: the AI read "MV OCEAN STAR"'))
         self.assertNotIn("insured_amount", doc["provenance"])  # fields absent from the model and the page carry no provenance
 
     def test_pdf_without_text_layer_is_unverified(self):

@@ -10,7 +10,7 @@ import dataclasses
 import os
 import re
 
-from .parse import FIELD_LABELS, doc_kind, normalize_fields, parse_document
+from .parse import FIELD_LABELS, doc_kind, label_lines, normalize_fields, parse_document
 from .rules import DISCREPANCY, Finding, REVIEW, name, run_rules
 
 MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
@@ -148,75 +148,88 @@ def same(a, b):
     return sa == sb or (len(sa) > 6 and (sa in sb or sb in sa))
 
 
-def agrees(model, page):
-    """The model's value is the page's value or a shorter part of it ('Durban' for 'Durban, South Africa'). Anything
-    longer or different is a conflict, even when it contains the page's value ('Tianjin Xingang, China (Shanghai)')."""
-    if model in (None, "", []):
-        return False
-    if isinstance(model, float) or isinstance(page, float):
-        return same(model, page)
-    if isinstance(model, list) or isinstance(page, list):
-        return set(model if isinstance(model, list) else [model]) <= set(page if isinstance(page, list) else [page])
-    sm = squash(str(model))
-    return bool(sm) and sm in squash(str(page))
+ABSENT = {"", "NONE", "N/A", "NIL"}
+
+
+def plain(value):
+    """The guard's only normalisation: case and spacing. None and NONE / N/A / NIL mean no value."""
+    v = " ".join(str(value).split()).upper() if value is not None else ""
+    return "" if v in ABSENT else v
 
 
 def page_wins(doc, layer):
-    """Prompt-injection guard. Text in a PDF (hidden or not) can tell the model to misread a field or to call the
-    presentation compliant. Where the deterministic parser reads a field from the page's own "Label: value" lines, the
-    rules use the page's value. doc["model_reading"] keeps what the model read for each replaced field (eval/run_pdf.py
-    scores that). Each field where the model said something else, or nothing, is kept in doc["overrides"], becomes a
-    review finding, and is also checked as the model read it (both_readings), because hidden text can fool the parser
-    too. Scans have no text layer: nothing to compare, the values stay unverified."""
+    """Prompt-injection guard, for documents with a text layer. Text in a PDF, hidden or not, can tell the model to
+    misread a field or to call the presentation compliant, and hidden text can fool the text parser as well.
+
+    For every field the page has on a "Label: value" line, the rules use the page's value. The field is a mismatch
+    (doc["overrides"], one review finding, so the set can never be COMPLIANT) when the model's value differs from it in
+    anything but case and spacing, or when the page has more than one value for that label. For each mismatch the rules
+    also run on the model's value and on every other page value (doc["alt_readings"]), and every discrepancy any reading
+    finds is kept: the AI value can never clear a discrepancy the page value raises.
+
+    Not covered: fields with no labelled line on the page keep the model's value, and scans have no text layer."""
     if not squash(layer):
         return doc
     page = parse_document(layer)
-    overrides, seen = [], {}
+    lines = label_lines(layer)
+    overrides, seen, alts, prov = [], {}, [], {}
     if page["kind"] and page["kind"] != doc["kind"]:
-        overrides.append(("kind", doc["kind"], page["kind"]))
+        overrides.append(("kind", doc["kind"] or "", [page["kind"]]))
         seen["kind"] = doc["kind"]
+        alts.append({"kind": doc["kind"]})
         doc["kind"] = page["kind"]
     for f in FIELD_LABELS:
-        want, got = page.get(f), doc.get(f)
-        if want in (None, "", []) or got == want:
+        if f not in page["provenance"]:
             continue
-        seen[f] = got
-        doc[f] = want
-        if agrees(got, want):
+        label = page["provenance"][f]["quote"].split(":", 1)[0].strip().lower()
+        values = list(dict.fromkeys(v for lab, v, _ in lines if lab == label))  # raw page values, first one first
+        model = (doc["provenance"].get(f) or {}).get("value")
+        if len({plain(v) for v in values}) == 1 and plain(model) == plain(values[0]):
             continue
-        overrides.append((f, got, want))
-        doc["provenance"][f] = {**page["provenance"][f], "status": "page value used: the model read "
-                                + (repr(str(got)) if got not in (None, "", []) else "nothing")}
-    doc["overrides"], doc["model_reading"] = overrides, seen
+        overrides.append((f, model or "", values))
+        seen[f] = doc.get(f)
+        alts.append({f: doc.get(f)})
+        alts += [{f: normalize_fields({f: v})[f]} for v in values[1:]]
+        doc[f] = page[f]
+        prov[f] = doc["provenance"].get(f)
+        doc["provenance"][f] = {**page["provenance"][f], "status": "page value used: the AI read " + (f'"{model}"' if model else "nothing")}
+    doc["overrides"], doc["model_reading"], doc["alt_readings"], doc["model_provenance"] = overrides, seen, alts, prov
     return doc
 
 
 def model_reading(doc):
-    """The document as the model read it, before page_wins replaced any value."""
+    """The document as the model read it, before page_wins replaced any value (eval/run_pdf.py scores this)."""
     out = {**doc, **doc.get("model_reading", {})}
+    prov = {**doc.get("provenance", {}), **doc.get("model_provenance", {})}
+    out["provenance"] = {f: c for f, c in prov.items() if c is not None}
     return {k: v for k, v in out.items() if v is not None}
 
 
 def both_readings(lc, docs, findings):
-    """Where the page overrode the model, run the rules again on the model's reading and add the discrepancies only that
-    reading finds: a disagreement may never leave fewer discrepancies than either reading alone."""
-    if not any(d.get("overrides") for d in docs):
-        return []
-    alt = [{**d, **{f: model for f, model, _ in d.get("overrides", [])}} for d in docs]
-    have = {(f.rule, f.document) for f in findings if f.severity == DISCREPANCY}
-    return [dataclasses.replace(f, found=f.found + " (As the AI read the PDF; the page's text says otherwise: see the AI reading check.)")
-            for f in run_rules(lc, alt) if f.severity == DISCREPANCY and (f.rule, f.document) not in have]
+    """Run the rules again on each alternative reading of each mismatched field and add every discrepancy that is not
+    already there. Two discrepancies are the same only when rule, document and text are all the same."""
+    have = {(f.rule, f.document, f.found) for f in findings if f.severity == DISCREPANCY}
+    out = []
+    for i, d in enumerate(docs):
+        for alt in d.get("alt_readings", []):
+            for f in run_rules(lc, docs[:i] + [{**d, **alt}] + docs[i + 1:]):
+                if f.severity == DISCREPANCY and (f.rule, f.document, f.found) not in have:
+                    have.add((f.rule, f.document, f.found))
+                    out.append(dataclasses.replace(f, found=f.found + " (From another reading of this PDF: see the AI reading check.)"))
+    return out
 
 
 def override_findings(docs):
-    """One review finding per document where the page's text overrode the model (see page_wins)."""
+    """One review finding per document where the AI reading and the page text did not match exactly (see page_wins)."""
     out = []
     for d in docs:
         if d.get("overrides"):
-            what = "; ".join(f"{f}: model read {m!r}, page says {p!r}" for f, m, p in d["overrides"])
+            what = "; ".join(f'{f}: the AI read "{m or "nothing"}", the page says ' + " and ".join(f'"{v}"' for v in vals)
+                             for f, m, vals in d["overrides"])
             out.append(Finding("ai_page_mismatch", REVIEW, name(d["kind"]) if d["kind"] else d.get("name", "?"), "AI reading check",
-                               f"The AI reading of {d.get('name', 'this document')} disagreed with the document's own text, so the "
-                               f"rules used the text. {what}. The PDF may carry hidden or injected text.",
+                               f"The AI reading of {d.get('name', 'this document')} does not match the document's own text, so "
+                               f"the rules used the text and kept every discrepancy any reading raises. {what}. The PDF may "
+                               "carry hidden or injected text, or a line the text layer wrapped.",
                                "Open the PDF and check these fields by eye before presenting."))
     return out
 

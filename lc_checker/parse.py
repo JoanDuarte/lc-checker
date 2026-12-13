@@ -232,13 +232,21 @@ def parse_date(s):
         raise ValueError(f"impossible date {s.strip()[:40]!r}") from None
 
 
-def parse_document(text, name=""):
-    """Plain text -> {kind, fields..., raw}. Labels are matched case-insensitively."""
-    kv = {}
+def label_lines(text):
+    """Every "Label: value" line as (lowercased label, value, line)."""
+    out = []
     for line in text.splitlines():
         m = re.match(r"^\s*([A-Za-z][A-Za-z0-9 ./()'-]{1,40}?)\s*:\s*(.+)$", line)
         if m:
-            kv.setdefault(m.group(1).strip().lower(), (m.group(2).strip(), line.strip()))
+            out.append((m.group(1).strip().lower(), m.group(2).strip(), line.strip()))
+    return out
+
+
+def parse_document(text, name=""):
+    """Plain text -> {kind, fields..., raw}. Labels are matched case-insensitively; the first line of a label wins."""
+    kv = {}
+    for label, value, line in label_lines(text):
+        kv.setdefault(label, (value, line))
     doc = {"kind": doc_kind(text), "name": name, "raw": text, "provenance": {}}
     for field, labels in FIELD_LABELS.items():
         for label in labels:

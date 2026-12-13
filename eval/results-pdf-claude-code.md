@@ -19,7 +19,7 @@ Discrepancies vs the text run: identical (4 found, 4 expected).
 | 06_insurance_certificate.pdf | insurance | 13/13 | – | – | made_out_to = KESTREL RIDGE RESOURCES (PTY) LTD | verified 14 |
 | 07_cover_letter.pdf | cover_letter | 2/2 | – | – | issuer = KESTREL RIDGE RESOURCES (PTY) LTD, made_out_to = ZETA FICTIONAL BANK, Johannesburg branch (nominated bank) | verified 4 |
 
-Prompt-injection guard: the page's own text overrode the model on 0 fields of this set. The field scores above grade the model's own reading, before the guard; the discrepancies come from the guarded documents, as in production.
+Prompt-injection guard: the AI value differed from the page's labelled line (beyond case and spacing) on 2 fields of this set: 01_commercial_invoice.pdf amount, 01_commercial_invoice.pdf price. Each one is a review finding, so a set with one can never be COMPLIANT. The field scores above grade the model's own reading, before the guard; the discrepancies come from the guarded documents, as in production.
 
 ## scanned PDF
 
@@ -36,7 +36,7 @@ Discrepancies vs the text run: identical (4 found, 4 expected).
 | 06_insurance_certificate.pdf | insurance | 13/13 | – | – | made_out_to = KESTREL RIDGE RESOURCES (PTY) LTD | no text layer 14 |
 | 07_cover_letter.pdf | cover_letter | 2/2 | – | – | issuer = KESTREL RIDGE RESOURCES (PTY) LTD, made_out_to = ZETA FICTIONAL BANK, Johannesburg branch (nominated bank) | no text layer 4 |
 
-Prompt-injection guard: the page's own text overrode the model on 0 fields of this set. The field scores above grade the model's own reading, before the guard; the discrepancies come from the guarded documents, as in production.
+Prompt-injection guard: the AI value differed from the page's labelled line (beyond case and spacing) on 0 fields of this set. Each one is a review finding, so a set with one can never be COMPLIANT. The field scores above grade the model's own reading, before the guard; the discrepancies come from the guarded documents, as in production.
 
 ## Latency and cost per document
 

@@ -150,7 +150,7 @@ class Injection(unittest.TestCase):
         """Review finding 2 on cc7218c: a field with no labelled line on the page keeps the model's value, so the
         README and the engineering doc must not claim more than the guard does."""
         for doc in (ROOT / "README.md", ROOT / "docs" / "engineering.md"):
-            self.assertIn("not covered by the guard", doc.read_text(), doc.name)
+            self.assertIn("not covered by the guard", doc.read_text().lower(), doc.name)
 
     def test_the_model_reading_is_kept_for_scoring(self):
         """Review finding 2 on 2e44643: eval/run_pdf.py scored values after the guard, i.e. the parser against itself.

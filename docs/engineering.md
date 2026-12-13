@@ -29,8 +29,19 @@ Measured on 2026-12-13 with `claude-sonnet-5-5` (the production model, `anthropi
 | Tokens | about 9,500 to 10,200 in, 1,650 to 2,400 out |
 | Cost (estimate) | mean **$0.039**: tokens × the API list price for Claude Sonnet 5.5, $2 in and $10 out per million tokens ([pricing](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-12-13), input priced as uncached |
 | Fields read correctly (the model's own reading, before the guard below) | 81 of 81 on text-layer PDFs and on scans; discrepancies identical to the text run on both |
+| Fields the strict guard flags for review | 2 on the text-layer invoice (amount and price written without the page's note in brackets); 0 on scans, which it can't check |
 
-**Prompt injection.** A PDF can carry text the examiner never sees, such as white 1-point text telling the AI reader that the port is the one the credit wants and the presentation is compliant. The model's reply has no verdict field. When a document has a text layer (a text-layer PDF, or free text the parser could not classify), the rules use the page's own `Label: value` lines. A model value that is the page's value or a shorter part of it ("Durban" for "Durban, South Africa") passes quietly; anything else, including a longer value that contains the page's ("Tianjin Xingang, China (Shanghai)"), or no value at all, becomes a review finding (`ai_page_mismatch`). Hidden text can fool the parser as well, so the rules also run on the model's reading of those fields and keep every discrepancy either reading finds. [tests/test_injection.py](../tests/test_injection.py) replays, with no key or network, a reply that obeys the hidden note, one that drops the field, one that adds the injected port to the real one, the real reply recorded from the run above (the model ignored the note), and a hidden `Port of discharge:` line placed before the real one: the discrepancies and the verdict stay those of the clean bill of lading. Removing either half of the guard makes the test fail. Limits: text that fools both the parser and the model at once gets through, and scans have no text layer to compare against, so their values stay "check by eye".
+**Prompt injection.** A PDF can carry text the examiner never sees, such as white 1-point text telling the AI reader that the port is the one the credit wants and the presentation is compliant. The model's reply has no verdict field. When a document has a text layer (a text-layer PDF, or free text the parser could not classify), a strict rule applies to every field the page states on a `Label: value` line:
+
+- the rules use the page's value;
+- if the AI value differs from it in anything but case and spacing, or the page has two different values for the same label, the field is a review finding (`ai_page_mismatch`), so the set can never be COMPLIANT;
+- the rules also run on the AI value and on every other page value, and every discrepancy any reading raises is kept. The AI value can never clear a discrepancy the page value raises.
+
+[tests/test_injection.py](../tests/test_injection.py) replays, with no key or network: a reply that obeys the hidden note, one that drops the field, one that adds the injected port to the real one, the real reply recorded from the run above (the model ignored the note), hidden `Port of discharge:` lines placed before the real one, and two readings that each find a different wrong port. In every case the discrepancies of the clean bill of lading stay.
+
+The rule is strict on purpose, and that has a cost. On the real sample invoice, the model wrote `USD 281,830.68` where the page says `USD 281,830.68 (90% of gross provisional value)`, and the same for the price. Both readings are right, and both fields still become review findings. A line the text layer wraps can also leave the page with half a value; that raises a review, and any discrepancy from the half value is kept.
+
+**Not covered by the guard:** fields with no labelled line on the page (a stamp, a table cell, free prose) keep the AI value, and a quote from hidden text still counts as "verified" because hidden text is in the text layer. Scans have no text layer at all, so their values stay "check by eye". Text that fools both the parser and the model the same way also gets through.
 
 
 ## Security
@@ -75,7 +86,7 @@ lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments 
 lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
 lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
 lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 133 tests, no network, no keys
+python -m unittest                                             # 139 tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)
