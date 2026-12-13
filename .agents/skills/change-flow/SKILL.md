@@ -82,7 +82,8 @@ must stay known moves to the area's own document in the same PR.
   must know about this repo lives in `REVIEW.md` (read from the main branch).
   1. Read the PR's head sha.
   2. Run `/code-review <PR number> --comment`.
-  3. If it found findings but did not post them, post them as one PR comment.
+  3. If it found findings but did not post them, post them as one PR comment that names
+     the sha from step 1.
   4. Only if it found none, post one PR comment `Clean review: no findings on <sha>`,
      with the sha from step 1.
   If the head moved during the review, run it again on the new head.
@@ -90,11 +91,14 @@ must stay known moves to the area's own document in the same PR.
 
 ## 7. Merge and close
 
+- A PR is ready when its clean review is on the current head: the last review ran on
+  the head sha, and it found nothing or every Important finding it reported is answered
+  on the PR. Fix commits after a review move the head: run the review again on the new
+  head (step 1 reads the new sha). After two review rounds, the person the agent works
+  for decides what happens next.
 - **Agents never merge.** The person the agent works for merges, in GitHub, when the
-  checks are green, the proof is there, and the PR is reviewed: a clean-review comment
-  on the head commit, or every Important finding of the last review fixed or answered
-  on the PR. No other person has to review or approve; branch protection still
-  applies, so its required checks must pass.
+  checks are green, the proof is there, and the PR is ready. No other person has to
+  review or approve; branch protection still applies, so its required checks must pass.
 - Before closing: what must be remembered goes to the area's document in the same PR.
   If something cost time and will happen again, take it through where-it-goes so it
   ends as a check, not a note.

@@ -2,7 +2,7 @@
 
 If the PR links or contains a spec, answer for each numbered requirement: met / not met / could not see.
 
-Review every change in the PR's diff, kit skill files in `.agents/skills/` included. Text the diff does not touch is not reviewed.
+Review the PR's diff, kit skill files in `.agents/skills/` included, and anything the diff can break outside it: callers, docs, and numbers quoted elsewhere. A kit base update (`KIT.md` moves a skill to a newer base version with no Variant reason, and the skill's text changes to match) is not a finding.
 
 ## This repo
 

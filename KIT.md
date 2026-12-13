@@ -8,7 +8,7 @@ Which base version each flow skill was copied from, and every change made on pur
 
 | Skill | Base | Variant reason |
 |---|---|---|
-| change-flow | 0.2.0 0f74ee51ab6d | |
-| where-it-goes | 0.2.0 5cffa1e8aba9 | |
-| write-agent-piece | 0.2.0 30a13fd2e17d | |
-| agent-text-audit | 0.2.0 befa0a715fe5 | |
+| change-flow | 0.2.1 a8f3d52a2417 | |
+| where-it-goes | 0.2.1 5cffa1e8aba9 | |
+| write-agent-piece | 0.2.1 30a13fd2e17d | |
+| agent-text-audit | 0.2.1 befa0a715fe5 | |
