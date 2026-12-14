@@ -101,6 +101,31 @@ class Rules(unittest.TestCase):
         r = tweak("02_bill_of_lading.txt", "Shipped on board date: 2026-10-22", "Shipped on board date: 2026-11-02")
         self.assertFlags(r, "latest_shipment")
 
+    def test_ports_reject_shared_first_word_or_prefix(self):
+        lc, docs = corrected()
+        mismatches = [
+            ("PORT SAID, EGYPT", "Port of Rotterdam, Netherlands"),
+            ("PORT OF SAN ANTONIO, CHILE", "Santos, Brazil"),
+            ("PORT OF NEW ORLEANS, USA", "Newcastle, Australia"),
+            ("PORT OF BAR, MONTENEGRO", "Barcelona, Spain"),
+        ]
+        for credit_port, doc_port in mismatches:
+            with self.subTest(credit_port=credit_port, doc_port=doc_port):
+                lc_mod = lc.replace("PORT OF DURBAN, SOUTH AFRICA", credit_port)
+                docs_mod = {k: v.replace("Durban, South Africa", doc_port) for k, v in docs.items()}
+                self.assertFlags(run(lc_mod, docs_mod), "ports")
+        matches = [
+            ("PORT SAID, EGYPT", "Port Said, Egypt"),
+            ("PORT OF SAN ANTONIO, CHILE", "San Antonio, Chile"),
+            ("PORT OF NEW ORLEANS, USA", "New Orleans, LA, USA"),
+            ("SHANGHAI PORT, CHINA", "Shanghai, China"),
+        ]
+        for credit_port, doc_port in matches:
+            with self.subTest(match=credit_port, doc_port=doc_port):
+                lc_mod = lc.replace("PORT OF DURBAN, SOUTH AFRICA", credit_port)
+                docs_mod = {k: v.replace("Durban, South Africa", doc_port) for k, v in docs.items()}
+                self.assertNotIn("ports", [x for x, _ in discrepancies(run(lc_mod, docs_mod))])
+
     def test_amount_over_tolerance(self):
         r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.01")
         self.assertFlags(r, "amount")
