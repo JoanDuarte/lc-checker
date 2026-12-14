@@ -109,6 +109,13 @@ class Rules(unittest.TestCase):
         r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.00")
         self.assertNotIn("amount", [x for x, _ in discrepancies(r)])
 
+    def test_negative_and_zero_invoice_amounts_are_discrepant(self):
+        for bad in ("USD -999,999.00", "USD 0.00"):
+            r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", f"Amount payable: {bad}")
+            self.assertFlags(r, "amount")
+            self.assertGreater(r["cost"]["payable"], 0)
+            self.assertGreater(r["cost"]["as_is"]["total"], 0)
+
     def test_quantity_out_of_tolerance(self):
         r = tweak("01_commercial_invoice.txt", "Quantity (WMT): 124.650", "Quantity (WMT): 140.000")
         self.assertFlags(r, "quantity")
