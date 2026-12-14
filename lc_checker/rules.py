@@ -116,7 +116,7 @@ def presentation_period(lc, docs):
         return [Finding("presentation_period", NOT_CHECKED, "Bill of lading", "UCP 600 Art. 14(c)", "Shipment or presentation date missing.")]
     out = []
     for s in ss:
-        last = min(s + timedelta(days=lc["presentation_days"]), lc["expiry_date"])
+        last = lc["expiry_date"] if (lc["expiry_date"] - s).days <= lc["presentation_days"] else s + timedelta(days=lc["presentation_days"])
         for p in ps:
             if p > last:
                 out.append(Finding("presentation_period", DISCREPANCY, "Cover letter", "UCP 600 Art. 14(c); 48",
@@ -261,7 +261,7 @@ def data_consistency(lc, docs):
     for field, label, tol in (("quantity_wmt", "net wet weight", 0.0005), ("quantity_dmt", "net dry weight", 0.0005),
                               ("gross_weight_kg", "gross weight", 0.5), ("packages", "number of packages", 0.5)):
         items = [(d, d[field]) for d in docs if d.get(field) is not None]
-        if len(set(round(v / tol) for _, v in items)) > 1:
+        if len(items) > 1 and max(v for _, v in items) - min(v for _, v in items) > tol:
             doc_names = ", ".join(dict.fromkeys(name(d["kind"]) for d, _ in items))
             out.append(Finding("consistency", DISCREPANCY, doc_names, "UCP 600 Art. 14(d); ISBP 821 section A",
                                f"The {label} differs between documents: " + "; ".join(f"{doc_label(d, docs)} {v:,.3f}" for d, v in items) + ".",

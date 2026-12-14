@@ -424,8 +424,9 @@ def parse_contract(text):
             c[k.replace(" ", "_")] = kv[k]
     if "quantity" in kv:
         m = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", kv["quantity"].upper())
-        if m:
-            c["quantity"], c["quantity_unit"], c["quantity_tol"] = float(m.group(1).replace(",", "")), m.group(2), float(m.group(3)) / 100
+        q = parse_number(m.group(1)) if m else None
+        if m and q is not None:
+            c["quantity"], c["quantity_unit"], c["quantity_tol"] = q, m.group(2), float(m.group(3)) / 100
     if "laycan" in kv:
         dates = re.findall(r"\d{4}-\d{2}-\d{2}", kv["laycan"])
         if len(dates) == 2:
@@ -433,7 +434,9 @@ def parse_contract(text):
     if "provisional price" in kv:
         c["price"] = parse_number(kv["provisional price"])
     if "provisional payment" in kv:
-        c["provisional_pct"] = parse_number(kv["provisional payment"]) / 100
+        pct = parse_number(kv["provisional payment"])
+        if pct is not None:
+            c["provisional_pct"] = pct / 100
     return c
 
 

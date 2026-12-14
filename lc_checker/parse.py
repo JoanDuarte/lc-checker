@@ -120,8 +120,12 @@ def parse_mt700(text):
             required[kind] = {"text": item, "originals": originals_required(item)}
     goods = t.get("45A", "")
     goods_lines = [l.strip() for l in goods.splitlines() if l.strip()]
-    period = re.search(r"(\d+)\s*DAYS", t.get("48", ""))
+    period = re.search(r"(\d+)\s*DAYS", t.get("48", "").upper())
+    presentation_days = int(period.group(1)) if period else 21  # UCP 14(c) default
+    if presentation_days > 999:  # SWIFT 48 is 3n
+        raise ValueError(f"bad 48 presentation period {t['48'][:40]!r}: expected at most 999 days")
     qty = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", goods.upper().replace("\n", " "))
+    qty_val = parse_number(qty.group(1)) if qty else None
     return {
         "lc_number": t.get("20", "").strip(),
         "issue_date": parse_swift_date(t["31C"]) if "31C" in t else None,
@@ -141,12 +145,12 @@ def parse_mt700(text):
         "goods": goods,
         "goods_core": goods_lines[0].lstrip("+").strip() if goods_lines else "",
         "incoterm": next((w for w in ("CIF", "CIP", "FOB", "CFR", "FCA") if re.search(rf"\b{w}\b", goods.upper())), None),
-        "quantity": float(qty.group(1).replace(",", "")) if qty else None,
-        "quantity_unit": qty.group(2) if qty else None,
-        "quantity_tol": float(qty.group(3)) / 100 if qty else None,
+        "quantity": qty_val,
+        "quantity_unit": qty.group(2) if qty_val is not None and qty else None,
+        "quantity_tol": float(qty.group(3)) / 100 if qty_val is not None and qty else None,
         "required_docs": required,
         "conditions": split_items(t.get("47A", "")),
-        "presentation_days": int(period.group(1)) if period else 21,  # UCP 14(c) default
+        "presentation_days": presentation_days,
     }
 
 FIELD_LABELS = {

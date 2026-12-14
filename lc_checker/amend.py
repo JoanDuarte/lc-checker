@@ -8,7 +8,7 @@ comply only with the amended credit counts as acceptance (Art. 10(c)).
 import math
 import re
 
-from .parse import mt700_tags, parse_swift_amount, split_items
+from .parse import mt700_tags, parse_mt700, parse_swift_amount, split_items
 
 ACCEPTED, REJECTED, PENDING = "accepted", "rejected", "pending"
 
@@ -87,6 +87,8 @@ def apply_one(tags, a):
         changes.append(f"31D expiry {old.split()[0] if old else '?'} → {t['31E'].strip()}")
     for inc, sign in (("32B", 1), ("33B", -1)):
         if inc in t:
+            if "32B" not in tags:
+                raise ValueError("not a readable MT700: missing field(s) 32B")
             ccy, old = parse_swift_amount(tags["32B"])
             dccy, delta = parse_swift_amount(t[inc])
             if dccy != ccy:
@@ -119,6 +121,7 @@ def apply_one(tags, a):
 
 def apply_amendments(lc_text, mt707_texts):
     """MT700 text + MT707 texts -> credit in force, the credit if pending ones are accepted, and a log."""
+    parse_mt700(lc_text)
     base = mt700_tags(lc_text)
     amendments = sorted((parse_mt707(x) for x in mt707_texts), key=lambda a: a["number"] or 0)
     in_force, with_pending = dict(base), dict(base)

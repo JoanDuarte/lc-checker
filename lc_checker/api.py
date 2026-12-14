@@ -21,6 +21,16 @@ NOT_BRACKETS = re.compile(r"[^\[\]{}]")
 DEPTH_STEP = {ord("["): 1, ord("{"): 1, ord("]"): -1, ord("}"): -1}
 
 
+def content_length(raw):
+    """Parse an HTTP Content-Length header value (non-negative ASCII integer), or raise ValueError."""
+    s = (raw or "").strip()
+    if not s:
+        return 0
+    if not re.fullmatch(r"[0-9]+", s):
+        raise ValueError("invalid Content-Length")
+    return int(s)
+
+
 def loads(text):
     """json.loads that refuses deep nesting first: on the Python Worker (Pyodide) 10,000 nested '[' overflow the
     stack and kill the whole isolate (Cloudflare 1101) instead of raising. Requests here are at most 3 levels deep."""
