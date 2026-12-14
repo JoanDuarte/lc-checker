@@ -227,6 +227,16 @@ def parse_date(s):
         raise ValueError(f"impossible date {s.strip()[:40]!r}") from None
 
 
+def port_matches(expected, actual):
+    """True when the full port name before the comma appears as a whole phrase in actual."""
+    head = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (expected or "").split(",", 1)[0].upper()).split())
+    key = re.sub(r"\s+PORT$", "", re.sub(r"^PORT OF\s+", "", head)).strip()
+    if not key:
+        return True
+    haystack = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (actual or "").upper()).split())
+    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9])", haystack))
+
+
 def parse_document(text, name=""):
     """Plain text -> {kind, fields..., raw}. Labels are matched case-insensitively."""
     kv = {}

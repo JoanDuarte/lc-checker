@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number
+from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number, port_matches
 
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
 DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
@@ -441,10 +441,6 @@ def swift_amount(ccy, x):
     return f"{ccy}{x:.2f}".replace(".", ",")
 
 
-def port_key(s):
-    return flat(s).replace("PORT OF ", "").replace(",", " ").split()[0] if s and s.split() else ""
-
-
 def against_contract(lc, c):
     out = []
     if c.get("incoterm") and lc["incoterm"] and c["incoterm"] != lc["incoterm"]:
@@ -452,7 +448,7 @@ def against_contract(lc, c):
                         f"Credit: {lc['incoterm']}; contract: {c['raw']['incoterm']}.", "Documents, insurance and freight obligations follow the Incoterm.",
                         f"45A: AMEND DELIVERY TERMS TO {c['raw']['incoterm'].upper()}."))
     for k, field in (("port_of_loading", "44E"), ("port_of_discharge", "44F")):
-        if c.get(k) and lc[k] and port_key(c[k]) not in flat(lc[k]):
+        if c.get(k) and lc[k] and not port_matches(c[k], lc[k]):
             out.append(Risk("D2 contract-ports", AMEND, field, f"{field} differs from the contract",
                             f"Credit: {lc[k]}; contract: {c[k]}.", "The B/L will show the contract port and be discrepant.",
                             f"{field}: {c[k].upper()}."))
