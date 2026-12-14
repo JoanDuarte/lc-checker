@@ -39,7 +39,7 @@ class Hardening(unittest.TestCase):
     def test_huge_numbers_stay_valid_json(self):
         docs = [dict(d, content=re.sub(r"(?mi)^((?:amount payable|gross weight \(kg\)|originals|bags)[^:]*:).*$",
                                        r"\1 " + "9" * 400, d["content"])) for d in DOCS]
-        json.dumps(check(docs=docs), default=str, allow_nan=False)  # Infinity would break JSON.parse in the page
+        json.dumps(check(docs=docs), default=str, allow_nan=False)
 
     def test_malformed_mt700_fields_give_a_clear_error(self):
         cases = {("31D", "310230LONDON"): "bad SWIFT date", ("31D", ""): "bad SWIFT date", ("44C", "000000"): "bad SWIFT date",
@@ -50,7 +50,7 @@ class Hardening(unittest.TestCase):
                 check(lc=tag(LC, t, v))
         with self.assertRaisesRegex(ValueError, "32B appear more than once"):
             check(lc=LC + "\n:32B:USD1,00\n")
-        check(lc=LC + "\n:27:2/2\n:20:LC-SAMPLE-260914\n")  # an MT701 continuation repeats 20 and 27
+        check(lc=LC + "\n:27:2/2\n:20:LC-SAMPLE-260914\n")
 
     def test_empty_port_in_credit_or_amendment(self):
         check(lc=tag(LC, "44F", ""))
@@ -68,19 +68,17 @@ class Hardening(unittest.TestCase):
             handle("/api/review", {"draft": None})
 
     def test_deep_json_is_refused_before_parsing(self):
-        # 10,000 nested '[' killed the Pyodide isolate in production (Cloudflare 1101)
         t = time.time()
         for text in ("[" * 10000, "[[]" * 100000, '{"a":' * 50):
             with self.assertRaisesRegex(ValueError, "nested too deeply"):
                 loads(text)
-        with self.assertRaises(ValueError):  # an unterminated string full of \" made the depth scan quadratic
+        with self.assertRaises(ValueError):
             loads('["' + '\\"' * 600000)
-        self.assertEqual(loads('{"lc": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[\\"[[[["}')["lc"][:3], "[[[")  # brackets in strings don't count
+        self.assertEqual(loads('{"lc": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[\\"[[[["}')["lc"][:3], "[[[")
         self.assertLess(time.time() - t, 1)
         loads(json.dumps({"lc": LC, "docs": DOCS}))
 
     def test_many_short_lines_are_linear(self):
-        # += on the tag value was quadratic: 680k lines took 20 s of Worker CPU
         t = time.time()
         tags = mt700_tags(LC + "\n" + "A\n" * 400_000)
         self.assertLess(time.time() - t, 2)
@@ -119,11 +117,11 @@ class WorkerEntry(unittest.TestCase):
         worker = self.entry.Default()
         worker.env = env or types.SimpleNamespace()
         self.logs = getattr(self, "logs", io.StringIO())
-        with contextlib.redirect_stdout(self.logs):  # one JSON line per request (obs.py)
+        with contextlib.redirect_stdout(self.logs):
             return asyncio.run(worker.fetch(req))
 
     def test_rate_limit_per_ip(self):
-        class Limiter:  # the Workers Rate Limiting binding: {key} -> {success}
+        class Limiter:
             def __init__(self):
                 self.seen = {}
 
@@ -136,7 +134,7 @@ class WorkerEntry(unittest.TestCase):
         r = self.post("{}", env=env)
         self.assertIn("too many requests", r.body["error"])
         self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(self.post("{}", env=env, ip="198.51.100.1").status, 400)  # another IP has its own budget
+        self.assertEqual(self.post("{}", env=env, ip="198.51.100.1").status, 400)
         self.assertIn('name = "API_LIMITER"', (ROOT / "wrangler.toml").read_text())
 
     def test_errors_never_show_internals(self):
@@ -147,7 +145,7 @@ class WorkerEntry(unittest.TestCase):
         r = self.post(json.dumps({"lc": 5, "docs": []}))
         self.assertEqual((r.status, r.body["error"]), (400, "lc must be text"))
         orig = self.entry.handle
-        self.entry.handle = lambda *a, **k: 1 / 0  # a bug inside the engine
+        self.entry.handle = lambda *a, **k: 1 / 0
         try:
             r = self.post(json.dumps({"lc": LC, "docs": []}))
         finally:
@@ -162,7 +160,7 @@ class WorkerEntry(unittest.TestCase):
         points = []
         env = types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=points.append))
         r = self.post('{"jsonrpc":"2.0","id":1,"method":"tools/list"}', path="/mcp", env=env)
-        self.assertEqual(r.status, 503)  # no IdP configured: closed, not open
+        self.assertEqual(r.status, 503)
         r = self.post(json.dumps({"lc": LC, "docs": DOCS}), env=env)
         logs = self.logs
         self.assertTrue(r.headers["X-Request-Id"])
@@ -170,13 +168,13 @@ class WorkerEntry(unittest.TestCase):
         self.assertEqual(points[1]["blobs"][4], "DISCREPANT")
         line = json.loads(logs.getvalue().splitlines()[-1])
         self.assertEqual((line["route"], line["findings"], line["request_id"]), ("/api/check", 4, r.headers["X-Request-Id"]))
-        self.assertNotIn(LC[:30], logs.getvalue() + json.dumps(points))  # no document text in logs or metrics
+        self.assertNotIn(LC[:30], logs.getvalue() + json.dumps(points))
 
         def broken(_):
             raise RuntimeError("analytics engine down")
         with contextlib.redirect_stderr(io.StringIO()):
             r = self.post(json.dumps({"lc": LC, "docs": DOCS}), env=types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=broken)))
-        self.assertEqual(r.status, 200)  # metrics never fail a request
+        self.assertEqual(r.status, 200)
 
 
 class McpGarbage(unittest.TestCase):
@@ -220,10 +218,10 @@ class RuleCount(unittest.TestCase):
         heading = f"## Reference: the {n} presentation checks"
         self.assertIn(heading, readme)
         section = readme.split(heading)[1].split("\n## ")[0]
-        self.assertEqual(len(re.findall(r"(?m)^\| \d+ \|", section)), n)  # one table row per rule
+        self.assertEqual(len(re.findall(r"(?m)^\| \d+ \|", section)), n)
         self.assertNotRegex(readme, rf"\b(?!{n}\b)\d+ (UCP 600|presentation rules)")
         js = "".join(p.read_text() for p in (ROOT / "lc_checker" / "static" / "assets").glob("*.js"))
-        self.assertIn(f"runs `,{n},` UCP", js)  # __RULE_COUNT__ from vite.config.ts; rebuild ui/ after adding a rule
+        self.assertIn(f"runs `,{n},` UCP", js, "rebuild ui/ with `cd ui && npm run build` after changing lc_checker/rules.py")
 
 
 if __name__ == "__main__":

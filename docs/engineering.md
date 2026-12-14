@@ -1,123 +1,86 @@
 # Engineering
 
-The evaluation, security, setup, architecture and observability detail behind the [README](../README.md).
+Evaluation, security, setup, architecture, and observability behind the [README](../README.md).
 
 ## Evaluation
 
-`python eval/run.py` runs 35 mutations of two base cases (CIF containers, and FOB bulk under a charter party), 12 traps where a careless checker would raise a false alarm, the two clean bases, and 3 hard cases written to show where the rules stop. Full results: [eval/results.md](../eval/results.md).
+`python eval/run.py` runs 35 mutations across two base cases (CIF containers and FOB bulk under a charter party), 12 traps, 2 clean bases, and 3 hard cases written to show where the rules stop. Full results: [eval/results.md](../eval/results.md).
 
 | | rules only |
 |---|---|
 | Cases exactly right | **70 of 73** (70 of 70 without the hard cases) |
 | Precision / recall | 98.4% / 96.8% |
 | Traps with no false alarm | 12 of 12 |
-| First run, before fixes | 68 of 70: two real bugs, both fixed |
+| First run, before fixes | 68 of 70 (two real bugs fixed) |
 
-It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and were written by the author of the rules, so these numbers measure coverage and catch regressions. They are not an accuracy figure on real presentations.
+It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
 
-The optional AI path read 81 of 81 fields correctly from text-layer PDFs, all verified against the page. On scans it raised one false alarm ([ai-extraction.md](ai-extraction.md)).
-
+The optional AI path read 81 of 81 fields correctly from text-layer PDFs (all verified against the page) and raised one false alarm on scans ([ai-extraction.md](ai-extraction.md)).
 
 ## Security
 
-The public demo was attacked deliberately after it went live. Each finding has a test in [tests/test_hardening.py](../tests/test_hardening.py).
+The public demo was attacked after launch; every finding has a regression test in [tests/test_hardening.py](../tests/test_hardening.py).
 
 | Found | Effect | Fix |
 |---|---|---|
-| 10 KB of nested `[` | killed the Python Worker isolate in production (Cloudflare error 1101) | nesting refused past 16 levels before parsing |
-| a 2 MB MT700 of short lines | 20 s of Worker CPU | linear tag parsing |
-| an unterminated JSON string of 40 KB | 2.5 s of quadratic scanning | linear depth scan |
-| numbers that overflow to `Infinity` | the page's `JSON.parse` failed | dropped; field 32B must be finite |
-| impossible dates (31 Feb, year 0) | crashed the check | reported as a discrepancy |
-| no request limit | one client could flood the API | 30 a minute per IP on `/api/*` and per signed-in user on `/mcp` (Cloudflare's binding: exact locally, approximate in production) |
+| 10 KB of nested `[` | killed the Python Worker isolate (Cloudflare 1101) | nesting refused past 16 levels before parsing |
+| 2 MB MT700 of short lines | 20 s of Worker CPU | linear tag parsing |
+| 40 KB unterminated JSON string | 2.5 s of quadratic scanning | linear depth scan |
+| Numbers overflowing to `Infinity` | page `JSON.parse` failed | dropped; field 32B must be finite |
+| Impossible dates (31 Feb, year 0) | crashed the check | reported as a discrepancy |
+| No request limit | one client could flood the API | 30/min per IP on `/api/*` and per user on `/mcp` (exact locally, approximate on Cloudflare) |
 
-Also:
-
-- bodies are capped at 2 MB;
-- 500s show no internals;
-- the pages send CSP, `frame-ancestors 'none'` and `nosniff`;
-- the MCP tools validate their arguments against their schemas.
-
-The remote MCP accepts only RS256 tokens from the configured issuer and audience. [tests/test_remote.py](../tests/test_remote.py) covers the rejections: forged signature, `alg: none`, HS256 signed with the public key, expired, wrong audience, IdP down, no role, and a cross-site `Origin`.
-
-**Compatibility mode:** without OIDC (`MCP_ISSUER` and `MCP_AUDIENCE`), `/mcp` and its OAuth metadata are disabled and answer 503 with a message pointing to the stdio server; that is how the public demo runs until Entra is registered.
-
+Additional controls enforced by `tests/test_hardening.py` and `tests/test_remote.py`: 2 MB body cap, opaque 500s, CSP/`frame-ancestors 'none'`/`nosniff`, MCP schema validation, RS256-only OIDC verification, and fail-closed `503` on `/mcp` when `MCP_ISSUER` and `MCP_AUDIENCE` are unset.
 
 ## Run it
 
 ### Quickstart
 
-Python 3.10+, no dependencies, from a checkout:
+Python 3.10+, stdlib only:
 
 ```sh
-python3 -m lc_checker examples/lead-silver-ore                 # check the sample presentation
-```
-
-```sh
-pip install -e .                                               # or keep using python3 -m lc_checker
-lc-checker review examples/lead-silver-ore-draft               # review the draft MT700 (+ contract.txt)
-lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments   # apply MT707s, then check
-lc-checker examples/lead-silver-ore --costs my-bank.json       # your own fee, courier, cost of funds, waiver days
-lc-checker examples/lead-silver-ore --json                     # machine-readable; exit code 1 when DISCREPANT
-lc-checker-web                                                 # the web app on http://127.0.0.1:8700
-python -m unittest                                             # 123 tests, no network, no keys
+python3 -m lc_checker examples/lead-silver-ore
+pip install -e .
+lc-checker review examples/lead-silver-ore-draft
+lc-checker examples/lead-silver-ore --amend examples/lead-silver-ore-amendments
+lc-checker examples/lead-silver-ore --costs my-bank.json
+lc-checker examples/lead-silver-ore --json
+lc-checker-web                                                 # http://127.0.0.1:8700
+python -m unittest                                             # stdlib unit tests, no network, no keys
 ```
 
 ![CLI demo](cli-demo.gif)
 
-The samples are synthetic: 125 WMT of lead/silver ore, Durban to Shanghai, on a USD 300,000 CIF credit, with fictional parties. Optional AI extraction of PDFs and scans is described in [ai-extraction.md](ai-extraction.md).
+Samples are synthetic (125 WMT lead/silver ore, Durban to Shanghai, USD 300,000 CIF, fictional parties). Optional AI PDF extraction: [ai-extraction.md](ai-extraction.md).
 
 ### Claude and other MCP clients
 
-The same three tools, `review_lc_draft`, `apply_amendments` and `check_presentation`, are available in two ways.
-
-**Locally, over stdio** (no auth, nothing leaves the machine):
+The three tools (`review_lc_draft`, `apply_amendments`, `check_presentation`) run locally over stdio or remotely over HTTP (`POST /mcp`):
 
 ```sh
 claude mcp add lc-checker -- python3 -m lc_checker.mcp
 ```
 
-**Remotely, over HTTP** (`POST /mcp` on the Worker or the Docker image). Users sign in with the company's identity provider (OAuth 2.1, tested with a local OIDC provider; Microsoft Entra ID setup in [mcp-auth.md](mcp-auth.md)):
-
-| Role | Entra app role | Can |
-|---|---|---|
-| reader | `LcChecker.Read` | list and call the three tools |
-| admin | `LcChecker.Admin` | also call `server_status` (auth config, key cache, bindings; no data) |
-| no role | none | `403`: signed in, but not assigned |
-
-In Claude, go to Settings → Connectors → Add custom connector, enter `https://<host>/mcp`, and put the client ID and secret from Entra under Advanced settings. To try it without an IdP, `scripts/dev_idp.py` runs a throwaway OIDC provider that prints reader and admin tokens; see [mcp-auth.md](mcp-auth.md#testing-without-an-idp).
-
-**Status of the live demo:** company sign-in (OAuth with Entra ID) is in the code and tested locally, but OIDC is not configured on the public demo, so its `/mcp` is disabled (503 with an explanation). Until the app is registered in Entra, use the stdio server or deploy your own Worker or Docker image; the demo will switch to Entra sign-in after that.
+Remote `/mcp` uses OAuth 2.1 with the company IdP (`LcChecker.Read` / `LcChecker.Admin` roles; Microsoft Entra ID guide and local `scripts/dev_idp.py` setup in [mcp-auth.md](mcp-auth.md#testing-without-an-idp)). The public demo leaves OIDC unconfigured so `/mcp` returns `503` until Entra registration is complete.
 
 ### Docker and Cloudflare
 
-**Docker** runs the web app, the API and `/mcp` from one stdlib-only process. The image runs as a non-root user and has a healthcheck.
+Docker runs the web app, API, and `/mcp` as a non-root user with a `/healthz` healthcheck:
 
 ```sh
 docker build -t lc-checker .
-docker run --rm -p 8700:8700 lc-checker                         # http://localhost:8700
+docker run --rm -p 8700:8700 lc-checker
 docker run --rm -p 8700:8700 \
   -e MCP_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0 \
   -e MCP_AUDIENCE=<api-client-id> -e MCP_SCOPES=api://lc-checker/mcp.access \
-  -e PUBLIC_URL=https://lc-checker.example.com lc-checker      # with the remote MCP enabled
+  -e PUBLIC_URL=https://lc-checker.example.com lc-checker
 ```
 
-Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers 503. The web app and `/api/*` have no login, so inside a company the container belongs behind the existing proxy or SSO.
+The web UI and `/api/*` have no login, so inside a company place the container behind your proxy or SSO.
 
-**Cloudflare Workers.** Use the button below, or run `npx wrangler deploy`. Preview locally with `npx wrangler dev`. The engine runs unchanged as a Python Worker, rules only. Details, the manual GitHub Actions deploy and its secrets are in [deploy.md](deploy.md).
+Cloudflare Workers runs the same rules-only engine (`npx wrangler dev` locally, `npx wrangler deploy` or manual [deploy.yml](../.github/workflows/deploy.yml) for production; details in [deploy.md](deploy.md)). CI checks run via [ci.yml](../.github/workflows/ci.yml).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JoanDuarte/lc-checker)
-
-**CI** runs on every push and pull request ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):
-
-- the tests on Python 3.10, 3.12 and 3.14;
-- ruff and mypy;
-- the UI's oxlint and `tsc`;
-- a `wrangler` dry run of the Worker bundle;
-- a Docker build that waits for the healthcheck.
-
-Deploying is manual only ([`deploy.yml`](../.github/workflows/deploy.yml), `workflow_dispatch`).
-
 
 ## Architecture
 
@@ -136,34 +99,21 @@ flowchart LR
   engine -. "optional PDF extraction" .-> gateway["Vercel AI Gateway"]
 ```
 
-- **One engine, several doors.** The rules engine (`lc_checker/`) is plain Python. The CLI, the web app, the stdio MCP server, the Cloudflare Worker and the Docker image all call the same functions.
-- **Deterministic where it matters.** Dates, amounts, quantities and ports are checked in code and cite an article. A model, when one is enabled, only reads PDFs and flags conflicting goods descriptions for review; it never decides a check.
-- **The IdP owns identity.** The server verifies tokens and stores nothing: no sessions, no client registry, no KV.
-- **Every request is observable.** One JSON log line and one metric per request, with no document data ([Observability](#observability)).
-
+- **One engine, several entry points.** CLI, web UI, stdio MCP, Worker, and Docker call the same stdlib Python functions in `lc_checker/`.
+- **Deterministic rules.** Dates, amounts, quantities, and ports are checked in code with article citations; optional AI only extracts PDF fields and flags non-invoice description conflicts for review.
+- **Stateless auth.** The server verifies IdP tokens and stores no sessions, client registry, or KV state.
+- **Structured telemetry.** One JSON log line and optional Analytics Engine data point per request, with no document data ([Observability](#observability)).
 
 ## Observability
 
-Every request writes one JSON log line: request id, route, status, latency, outcome, and for MCP the role, the tool, the verdict and a pseudonymous user hash. On Cloudflare it also writes one Analytics Engine data point. Logs and metrics never contain document text, tokens, names or IPs, and a test enforces that.
-
-```json
-{"ts":"2026-12-07T18:32:35Z","level":"info","msg":"request","request_id":"d1e53c2855d64e75","method":"POST","route":"/mcp","status":200,"latency_ms":8.0,"outcome":"ok","role":"reader","user":"3aca134be567","rpc":"tools/call","tool":"check_presentation","verdict":"DISCREPANT"}
-```
-
-The proposed alerts:
-
-- **Page:** the IdP is unreachable, auth config is lost, or 5xx errors pass 1%.
-- **Ticket:** a spike in sign-in failures with one reason, or scripted traffic on the demo.
-
-[observability.md](observability.md) has the queries and the alert thresholds. It also walks through a simulated incident: an Entra token-version change locks every user out, and the logs point to `reason: "wrong audience"` within minutes.
-
+Every request emits one JSON log line (`lc_checker/obs.py`) and, on Cloudflare, one optional Analytics Engine point (`METRICS`). Document text, tokens, names, and IPs are never recorded. Queries, alert thresholds, and a simulated Entra v2 audience incident: [observability.md](observability.md).
 
 ## Honest limits
 
-- **It's a pre-check and gives no legal opinion.** The examiner decides.
-- **Text input is semi-structured.** The parser expects `Label: value` lines like the samples. Real scans need the AI path, and extraction can misread a field: the document view shows what was read and from where.
-- **MT700 and MT707 only.** Standby credits (ISP98), URR 725 reimbursement and eUCP aren't handled. An LOI for missing documents is a commercial arrangement outside the credit, so it isn't a check.
-- **20 presentation rules, not all of UCP 600.** Gaps include signatures and authentication, other transport documents (Art. 19, 21, 23–25), the content of certificates of origin and inspection certificates, instalments, and most 47A conditions.
-- **Clauses are recognised by keyword.** A clean B/L is detected by the absence of known clausing words, and a soft clause by its wording. Unusual drafting can slip through (see the hard cases).
-- **Cost figures are assumptions.** The fee comes from 47A when stated. The courier cost, cost of funds and waiver days are defaults to replace with your bank's.
-- **The samples are synthetic.** They were built to exercise the rules, not taken from real trades.
+- **Pre-check, not a legal opinion.** The bank's examiner decides.
+- **Semi-structured text.** The text parser expects `Label: value` lines; scans need the optional AI path and human review in the document view.
+- **MT700 and MT707 only.** No ISP98, URR 725, eUCP, or LOI checks.
+- **20 presentation rules, not all of UCP 600.** Signatures, non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
+- **Keyword clause matching.** Clean B/Ls and soft clauses rely on wording patterns; unusual drafting can slip through.
+- **Default cost assumptions.** Fees come from 47A when present; courier, cost of funds, and waiver days are defaults to replace with your bank's.
+- **Synthetic samples.** Built to exercise rules, not taken from real trades.

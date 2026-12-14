@@ -20,10 +20,10 @@ class Apply(unittest.TestCase):
     def test_only_accepted_amendments_are_in_force(self):
         r = apply_amendments(LC, AMENDS)
         lc = parse_mt700(r["in_force"])
-        self.assertEqual(str(lc["expiry_date"]), "2026-12-15")      # #1 accepted
+        self.assertEqual(str(lc["expiry_date"]), "2026-12-15")
         self.assertIn("TIANJIN", lc["port_of_discharge"])
-        self.assertEqual(lc["presentation_days"], 21)               # #2 pending: not in force
-        self.assertEqual(lc["amount"], 300000)                      # #3 rejected: ignored
+        self.assertEqual(lc["presentation_days"], 21)
+        self.assertEqual(lc["amount"], 300000)
         self.assertEqual(parse_mt700(r["with_pending"])["presentation_days"], 30)
 
     def test_order_follows_26E_not_file_order(self):

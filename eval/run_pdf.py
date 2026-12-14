@@ -7,6 +7,7 @@ Ground truth is the text parser on the .txt originals. For each PDF document it 
 model read correctly, how many were verified against the PDF's own text (impossible for scans: no text layer),
 and whether the final verdict and discrepancies match the text run.
 """
+import json
 import re
 import sys
 from collections import Counter
@@ -17,8 +18,6 @@ sys.path.insert(0, str(ROOT))
 
 from lc_checker import check, findings_for, llm  # noqa: E402
 from lc_checker.parse import normalize_fields, parse_document, parse_mt700  # noqa: E402
-
-import json  # noqa: E402
 
 CACHE = ROOT / "eval" / "pdf-extractions.json"
 
@@ -83,7 +82,7 @@ def main():
             ok = [f for f in fields if same(got.get(f), truth[f])]
             wrong = [f for f in fields if f in got and f not in ok]
             missing = [f for f in fields if f not in got]
-            invented = [f for f in llm.FIELD_LABELS if got.get(f) not in (None, "", []) and f not in fields]  # not on the document
+            invented = [f for f in llm.FIELD_LABELS if got.get(f) not in (None, "", []) and f not in fields]
             status = Counter(v["status"] for v in got.get("provenance", {}).values())
             per.update(fields=len(fields), ok=len(ok), wrong=len(wrong), missing=len(missing), invented=len(invented), verified=status["verified"],
                        kind_ok=int(got.get("kind") == truth["kind"]), docs=1)

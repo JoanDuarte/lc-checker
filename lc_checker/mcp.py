@@ -80,7 +80,7 @@ def respond(msg):
         try:
             out = tool["run"](args)
             result = {"content": [{"type": "text", "text": json.dumps(out, default=str)}], "isError": False}
-        except Exception as e:  # bad input: tell the model, keep the server up
+        except Exception as e:
             result = {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
     else:
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
@@ -93,9 +93,9 @@ def main():
             continue
         try:
             reply = respond(json.loads(line))
-        except (ValueError, RecursionError):  # JSONDecodeError, or '[' nested past the recursion limit
+        except (ValueError, RecursionError):
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
-        except Exception as e:  # never let one bad line take the server down
+        except Exception as e:
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": f"internal error: {type(e).__name__}"}}
         if reply:
             sys.stdout.write(json.dumps(reply) + "\n")

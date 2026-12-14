@@ -7,8 +7,6 @@ import math
 import re
 from datetime import date
 
-# ---------------------------------------------------------------- MT700
-
 def parse_swift_date(s):
     """YYMMDD -> date (SWIFT uses 2-digit years)."""
     s = s.strip()[:6]
@@ -38,7 +36,7 @@ def mt700_tags(text):
             cur = m.group(1)
             tags[cur] = [m.group(2).strip()]
         elif cur and line.strip():
-            tags[cur].append(line.strip())  # a list, not +=: a 2 MB tag of short lines was quadratic (20 s of Worker CPU)
+            tags[cur].append(line.strip())
     return {tag: "\n".join(lines) for tag, lines in tags.items()}
 
 
@@ -48,7 +46,7 @@ def split_items(block):
     return [" ".join(i.split()) for i in items if i.strip()]
 
 
-DOC_KEYWORDS = [  # order matters: first match wins
+DOC_KEYWORDS = [
     ("insurance", ["INSURANCE"]),
     ("bill_of_lading", ["BILL OF LADING", "BILLS OF LADING", "B/L"]),
     ("certificate_of_quality", ["CERTIFICATE OF QUALITY", "QUALITY CERTIFICATE", "CERTIFICATE OF ANALYSIS"]),
@@ -105,7 +103,7 @@ def parse_mt700(text):
     for tag, value in re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):(.*)$", text):
         seen.setdefault(tag, set()).add(value.strip())
     dups = sorted(tag for tag in PARSED_TAGS if len(seen.get(tag, ())) > 1)
-    if dups:  # mt700_tags keeps the last one; the bank might read the first. (MT701 repeats :20:/:27: with the same value: fine)
+    if dups:
         raise ValueError(f"not a readable MT700: field(s) {', '.join(dups)} appear more than once")
     currency, amount = parse_swift_amount(t["32B"])
     tol = (0.0, 0.0)
@@ -151,9 +149,6 @@ def parse_mt700(text):
         "presentation_days": int(period.group(1)) if period else 21,  # UCP 14(c) default
     }
 
-# ---------------------------------------------------------------- documents
-
-# field -> labels that may carry it on a document ("Label: value" lines)
 FIELD_LABELS = {
     "number": ["invoice no", "b/l no", "bill of lading no", "certificate no", "policy no", "packing list no", "reference"],
     "date": ["date", "date of issue", "issue date", "invoice date"],
@@ -210,7 +205,7 @@ def parse_number(s):
         return None
     m = re.search(r"-?[\d,]*\.?\d+", s.replace(" ", ""))
     x = float(m.group(0).replace(",", "")) if m else None
-    return x if x is None or math.isfinite(x) else None  # '999...9' overflows to inf
+    return x if x is None or math.isfinite(x) else None
 
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -258,7 +253,7 @@ def normalize_fields(doc):
         if isinstance(doc.get(f), str):
             try:
                 doc[f] = parse_date(doc[f])
-            except ValueError:  # a date no calendar has: the rules report it (rules.impossible_dates)
+            except ValueError:
                 doc.setdefault("bad_dates", {})[f] = doc[f]
                 doc[f] = None
     if isinstance(doc.get("containers"), str):

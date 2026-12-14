@@ -34,7 +34,6 @@ def reply(body, status=200, rid="", extra=None):
 
 
 def demo_notes(notes):
-    # rules only on the public demo: no gateway key, so PDFs come back as "skipped" notes
     return [n.split(": PDF skipped")[0] + ": PDF skipped. AI extraction is off on the public demo: upload the .txt "
             "version, or run lc-checker locally with AI_GATEWAY_API_KEY." if ": PDF skipped" in n else
             n.replace("Set AI_GATEWAY_API_KEY to enable.", "AI is off on the public demo.") for n in notes]
@@ -73,20 +72,20 @@ def record(env, rec):
                                            "blobs": [rec["route"], rec["outcome"], str(rec["status"]), rec.get("tool") or "",
                                                      rec.get("verdict") or "", rec.get("role") or "", rec.get("reason") or ""],
                                            "doubles": [rec["latency_ms"], rec["status"]]}))
-        except Exception:  # metrics must never fail a request
+        except Exception:
             traceback.print_exc()
 
 
 async def api(request, path, rid):
     """The public demo routes, unchanged: (Response, log fields)."""
-    if int(request.headers.get("Content-Length") or 0) > MAX_BODY:  # refuse before reading it into memory
+    if int(request.headers.get("Content-Length") or 0) > MAX_BODY:
         return reply({"error": "upload too large (2 MB max)"}, 413, rid), {}
     text = await request.text()
-    if len(text.encode()) > MAX_BODY:  # chunked bodies have no Content-Length
+    if len(text.encode()) > MAX_BODY:
         return reply({"error": "upload too large (2 MB max)"}, 413, rid), {}
     try:
         out = handle(path, loads(text), use_llm=False)
-    except ValueError as e:  # bad input (JSONDecodeError is one): say what, never how
+    except ValueError as e:
         return reply({"error": str(e)[:300]}, 400, rid), {}
     if "notes" in out:
         out["notes"] = demo_notes(out["notes"])
@@ -103,7 +102,7 @@ class Default(WorkerEntrypoint):
         fields = {}
         try:
             is_api = request.method == "POST" and path in ("/api/check", "/api/review")
-            if is_api:  # public demo: per client IP
+            if is_api:
                 if not await allowed(self.env, request.headers.get("CF-Connecting-IP") or "unknown"):
                     resp = reply({"error": "too many requests: at most 30 a minute, try again shortly"}, 429, rid)
                 else:
@@ -112,7 +111,7 @@ class Default(WorkerEntrypoint):
                 resp, fields = await self.mcp(request, path, headers, base, rid)
             else:
                 resp = reply({"error": "not found"}, 404, rid)
-        except Exception:  # a bug: log it, don't show internals
+        except Exception:
             traceback.print_exc()
             resp = reply({"error": "internal error"}, 500, rid)
         record(self.env, obs.line(rid, request.method, path, resp.status, started, **fields))

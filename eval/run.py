@@ -59,7 +59,7 @@ def main(write=True):
         found = [f for f in r["findings"] if f["severity"] == "discrepancy"]
         tp, missed, extra = score(found, expected)
         rows.append((kind, cid, expected, missed, extra))
-        hard.update(tp=len(tp), fn=len(missed), fp=len(extra), cases=1, exact=int(not missed and not extra))  # all cases
+        hard.update(tp=len(tp), fn=len(missed), fp=len(extra), cases=1, exact=int(not missed and not extra))
         if kind == "hard":
             hard.update(hard_cases=1, right=int(not missed and not extra))
             continue
@@ -113,16 +113,31 @@ def main(write=True):
         k = per_rule[rule]
         lines.append(f"| `{rule}` | {k['tp'] + k['fn']} | {k['tp']} | {k['fn']} | {k['fp']} |")
     lines += ["", "## Cases", "", "| type | case | expected | missed | false alarms |", "|---|---|---|---|---|"]
-    fmt = lambda xs: ", ".join(f"{r} ({d})" for r, d in xs) or "–"  # noqa: E731
+    fmt = lambda xs: ", ".join(f"{r} ({d})" for r, d in xs) or "–"
     for kind, cid, expected, missed, extra in rows:
         lines.append(f"| {kind} | {cid} | {fmt(expected)} | {fmt(missed)} | {fmt(extra)} |")
     bad = [(cid, missed, extra) for kind, cid, _, missed, extra in rows if (missed or extra) and kind != "hard"]
+    markdown = "\n".join(lines) + "\n"
     if write:
-        (ROOT / "eval" / "results.md").write_text("\n".join(lines) + "\n")
+        (ROOT / "eval" / "results.md").write_text(markdown)
         print("\n".join(lines[6:16]))
         for cid, missed, extra in bad:
             print(f"  {cid}: missed {missed} extra {extra}")
-    return {"precision": p, "recall": rc, "cases": totals["cases"], "failures": bad}
+    return {
+        "precision": p,
+        "recall": rc,
+        "cases": totals["cases"],
+        "failures": bad,
+        "all": {
+            "exact": hard["exact"],
+            "cases": hard["cases"],
+            "traps_exact": totals["trap_exact"],
+            "traps_cases": totals["trap_cases"],
+            "precision": pa,
+            "recall": ra,
+        },
+        "markdown": markdown,
+    }
 
 
 if __name__ == "__main__":

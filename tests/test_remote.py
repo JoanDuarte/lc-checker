@@ -21,7 +21,7 @@ from lc_checker import auth, remote  # noqa: E402
 from lc_checker.web import Handler  # noqa: E402
 
 KEY = dev_idp.keypair()
-OTHER = dev_idp.keypair()  # an attacker's key, same kid
+OTHER = dev_idp.keypair()
 OTHER["kid"] = KEY["kid"]
 ISS, AUD = "https://idp.example.com/tenant/v2.0", dev_idp.AUDIENCE
 CFG = {"MCP_ISSUER": ISS, "MCP_AUDIENCE": AUD, "MCP_JWKS_URL": "https://idp.example.com/jwks"}
@@ -90,25 +90,25 @@ class Tokens(unittest.TestCase):
         self.assertEqual(call(tok(), status).status, 403)
         out = json.loads(call(tok(["LcChecker.Admin"]), status).body["result"]["content"][0]["text"])
         self.assertEqual((out["issuer"], out["dev_token"]), (ISS, False))
-        self.assertEqual(call(tok([])).status, 403)  # signed in, but no role assigned
-        self.assertEqual(call(tok([], scp="LcChecker.Read")).status, 200)  # delegated scope instead of app role
+        self.assertEqual(call(tok([])).status, 403)
+        self.assertEqual(call(tok([], scp="LcChecker.Read")).status, 200)
 
     def test_fail_closed(self):
-        self.assertEqual(call(tok(), cfg={}).status, 503)  # nothing configured: never open
+        self.assertEqual(call(tok(), cfg={}).status, 503)
         dev = "d" * 40
-        self.assertEqual(call(dev, cfg={"MCP_DEV_TOKEN": dev}).status, 503)  # dev token without LC_ENV=dev: off
+        self.assertEqual(call(dev, cfg={"MCP_DEV_TOKEN": dev}).status, 503)
         self.assertEqual(call(dev, cfg={**CFG, "MCP_DEV_TOKEN": dev}).status, 401)
         self.assertEqual(call(dev, cfg={"MCP_DEV_TOKEN": dev, "LC_ENV": "dev"}).status, 200)
-        self.assertEqual(call("x" * 8, cfg={"MCP_DEV_TOKEN": "x" * 8, "LC_ENV": "dev"}).status, 401)  # too short to count
+        self.assertEqual(call("x" * 8, cfg={"MCP_DEV_TOKEN": "x" * 8, "LC_ENV": "dev"}).status, 401)
 
     def test_disabled_without_oidc(self):
         """Production without MCP_ISSUER/MCP_AUDIENCE: every MCP route says it is off, with or without a token."""
         for method, path, token in [("POST", "/mcp", tok()), ("POST", "/mcp", None), ("GET", "/mcp", None),
                                     *[("GET", p, None) for p in remote.METADATA_PATHS]]:
-            r = call(token, cfg={"MCP_ISSUER": ISS}, method=method, path=path)  # half-configured counts as off
+            r = call(token, cfg={"MCP_ISSUER": ISS}, method=method, path=path)
             self.assertEqual((r.status, r.body["error"]), (503, remote.DISABLED), path)
             self.assertNotIn("WWW-Authenticate", r.headers)
-        self.assertEqual(call(path="/api/check", cfg={}).status, 404)  # not an MCP route: untouched
+        self.assertEqual(call(path="/api/check", cfg={}).status, 404)
 
     def test_enabled_with_oidc(self):
         """Configured: bearer tokens from the IdP work, no token gets the OAuth challenge, metadata names the IdP."""
@@ -133,7 +133,7 @@ class Tokens(unittest.TestCase):
             calls.append(url)
             return {"keys": [dev_idp.jwk(rotated)]}
         auth._jwks.clear()
-        auth._jwks[CFG["MCP_JWKS_URL"]] = (0, [dev_idp.jwk(KEY)])  # cached an hour ago... well, long ago
+        auth._jwks[CFG["MCP_JWKS_URL"]] = (0, [dev_idp.jwk(KEY)])
         t = dev_idp.token(rotated, ISS, ["LcChecker.Read"])
         self.assertEqual(asyncio.run(auth.authenticate({"authorization": f"Bearer {t}"}, CFG, fetch_json))[0], "reader")
         self.assertEqual(len(calls), 1)
@@ -167,8 +167,8 @@ class Transport(unittest.TestCase):
         self.assertEqual([go(alice) for _ in range(3)] + [go(bob)], [200, 200, 429, 200])
         self.assertEqual([go("junk") for _ in range(3)], [401, 401, 429])
         no_token = asyncio.run(remote.handle("POST", "/mcp", {}, "{}", CFG, fetch_json, BASE, None, limit))
-        self.assertEqual(no_token.status, 401)  # the discovery handshake is never rate limited
-        self.assertEqual(len(seen), 3)  # alice, bob, and the per-IP bucket for refused tokens
+        self.assertEqual(no_token.status, 401)
+        self.assertEqual(len(seen), 3)
 
     def test_authorization_server_metadata(self):
         """Entra's OpenID configuration has no code_challenge_methods_supported, so a spec-following MCP client would
@@ -187,14 +187,14 @@ class Transport(unittest.TestCase):
         self.assertEqual((r.body["authorization_endpoint"], r.body["token_endpoint"]),
                          (entra_like["authorization_endpoint"], entra_like["token_endpoint"]))
         self.assertEqual(r.body["scopes_supported"], ["api://lc-checker/mcp.access"])
-        self.assertNotIn("registration_endpoint", r.body)  # no dynamic registration: the client is pre-registered
+        self.assertNotIn("registration_endpoint", r.body)
 
         async def down(url):
             raise OSError
         auth._jwks.clear()
         self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", cfg, down, BASE)).status, 502)
-        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {}, down, BASE)).status, 503)  # MCP off
-        dev = {"MCP_DEV_TOKEN": "d" * 40, "LC_ENV": "dev"}  # on, but no IdP to point at
+        self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {}, down, BASE)).status, 503)
+        dev = {"MCP_DEV_TOKEN": "d" * 40, "LC_ENV": "dev"}
         self.assertEqual(asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", dev, down, BASE)).status, 404)
 
     def test_tool_call_logs_verdict_not_documents(self):
@@ -206,7 +206,7 @@ class Transport(unittest.TestCase):
         for secret in (draft[:40], tok()[:40], "dev-user"):
             self.assertNotIn(secret, line)
         self.assertEqual([obs.route(p) for p in ("/mcp", "/assets/x.js", "/api/../etc/passwd", "/.well-known/x")],
-                         ["/mcp", "static", "other", "other"])  # arbitrary paths never reach logs or metric indexes
+                         ["/mcp", "static", "other", "other"])
         self.assertEqual([obs.outcome(s) for s in (200, 400, 429, 500)], ["ok", "client_error", "rate_limited", "server_error"])
 
 
@@ -239,7 +239,7 @@ class LiveHttp(unittest.TestCase):
             with urllib.request.urlopen(meta) as r:
                 (server,) = json.loads(r.read())["authorization_servers"]
             with urllib.request.urlopen(server + "/.well-known/oauth-authorization-server") as r:
-                self.assertEqual(json.loads(r.read())["token_endpoint"], issuer + "/token")  # the IdP's own endpoint
+                self.assertEqual(json.loads(r.read())["token_endpoint"], issuer + "/token")
             t = dev_idp.token(KEY, issuer, ["LcChecker.Read"])
             self.assertEqual(post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, t)[0], 200)
             mt700 = sorted((EX / "lead-silver-ore").glob("*.txt"))
@@ -249,7 +249,7 @@ class LiveHttp(unittest.TestCase):
             with urllib.request.urlopen(url + "/healthz") as r:
                 self.assertEqual(r.status, 200)
             web.shutdown()
-            web.server_close()  # joins the handler threads: each logs after sending its response
+            web.server_close()
         lines = [json.loads(x) for x in logs.getvalue().splitlines() if x.startswith("{")]
         self.assertEqual([(x["route"], x["status"]) for x in lines],
                          [("/mcp", 401), ("/.well-known/oauth-protected-resource/mcp", 200), ("/.well-known/oauth-authorization-server", 200), ("/mcp", 200), ("/mcp", 200), ("/healthz", 200)])

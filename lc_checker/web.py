@@ -22,7 +22,7 @@ MAX_BODY = 20 * 1024 * 1024
 
 async def fetch_json(url):
     def get():
-        with urllib.request.urlopen(url, timeout=5) as r:  # the IdP's discovery doc and JWKS: https in production
+        with urllib.request.urlopen(url, timeout=5) as r:
             return json.loads(r.read())
     return await asyncio.to_thread(get)
 
@@ -40,7 +40,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
         self.status = code
 
-    def handle_one_request(self):  # one log line per request, whatever the handler does
+    def handle_one_request(self):
         self.rid, self.status, self.fields, started = obs.request_id({}), 0, {}, time.time()
         super().handle_one_request()
         if self.status:
@@ -63,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.mcp()
         f = (STATIC / (path.lstrip("/") or "index.html")).resolve()
         if not f.is_file() or STATIC.resolve() not in f.parents:
-            f = STATIC / "index.html"  # single-page app
+            f = STATIC / "index.html"
         if not f.is_file():
             return self.send(404, {"error": "UI not built: cd ui && npm install && npm run build"})
         self.send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
@@ -83,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             if e.args == (self.path,):
                 return self.send(404, {"error": "not found"})
             return self.send(400, {"error": f"missing field {e}"})
-        except Exception as e:  # report parse errors to the page instead of a blank 500
+        except Exception as e:
             return self.send(400, {"error": f"{type(e).__name__}: {e}"})
 
     def log_message(self, *a):

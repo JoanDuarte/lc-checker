@@ -1,19 +1,73 @@
-"""The evaluation in eval/ as a regression gate: every planted error caught, no trap or clean case flagged."""
+"""The evaluation in eval/ as a regression gate: every planted error caught, no trap or clean case flagged,
+and published counts in eval/results.md, README.md, and docs/engineering.md match live engine output."""
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
-RUN = Path(__file__).resolve().parent.parent / "eval" / "run.py"
+from lc_checker import check
+from lc_checker.api import sample
+from lc_checker.rules import RULES
+
+ROOT = Path(__file__).resolve().parent.parent
+RUN = ROOT / "eval" / "run.py"
+HARDCODED_TEST_COUNT = re.compile(r"\b\d+\s+tests\b", re.IGNORECASE)
+
+
+def _run_eval():
+    spec = importlib.util.spec_from_file_location("eval_run", RUN)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.main(write=False)
+
+
+def check_published_counts(result, docs_by_name, sample_report):
+    """Return a list of drift errors between live eval/sample output and doc text."""
+    errors = []
+    stats = result["all"]
+    exact_phrase = f"{stats['exact']} of {stats['cases']}"
+    traps_phrase = f"{stats['traps_exact']} of {stats['traps_cases']}"
+    for name in ("README.md", "docs/engineering.md"):
+        text = docs_by_name[name]
+        if exact_phrase not in text:
+            errors.append(f"{name}: missing live eval headline {exact_phrase!r} (from eval/run.py)")
+        if m := HARDCODED_TEST_COUNT.search(text):
+            errors.append(f"{name}: remove hardcoded test count {m.group(0)!r}; point to `python -m unittest` instead")
+    if traps_phrase not in docs_by_name["README.md"]:
+        errors.append(f"README.md: missing live trap count {traps_phrase!r} (from eval/run.py)")
+    as_is = f"USD {round(sample_report['cost']['as_is']['total']):,}"
+    fix_first = f"USD {round(sample_report['cost']['fix_first']['total']):,}"
+    for figure in (as_is, fix_first):
+        if figure not in docs_by_name["README.md"]:
+            errors.append(f"README.md: missing live sample cost {figure!r} (from examples/lead-silver-ore)")
+    return errors
 
 
 class Evaluation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.result = _run_eval()
+
     def test_no_regressions(self):
-        spec = importlib.util.spec_from_file_location("eval_run", RUN)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        result = mod.main(write=False)
-        self.assertEqual(result["failures"], [])
-        self.assertGreaterEqual(result["cases"], 60)
+        self.assertEqual(self.result["failures"], [])
+        self.assertGreaterEqual(self.result["cases"], 60)
+
+    def test_results_md_matches_eval_run(self):
+        saved = (ROOT / "eval" / "results.md").read_text()
+        self.assertEqual(saved, self.result["markdown"], "eval/results.md is stale; regenerate with: python eval/run.py")
+
+    def test_docs_match_live_eval_and_sample_numbers(self):
+        s = sample()
+        report = check(s["lc"]["content"], [(d["name"], d["content"]) for d in s["docs"]], use_llm=False)
+        self.assertEqual(
+            sum(report["counts"].values()),
+            len(RULES),
+            "sample presentation verdict counts must sum to len(RULES) in lc_checker/rules.py",
+        )
+        docs = {p: (ROOT / p).read_text() for p in ("README.md", "docs/engineering.md")}
+        errors = check_published_counts(self.result, docs, report)
+        self.assertEqual(errors, [], "\n".join(errors))
 
 
 if __name__ == "__main__":

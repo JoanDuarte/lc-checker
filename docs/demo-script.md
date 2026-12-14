@@ -1,8 +1,6 @@
 # Demo video script (~60 s)
 
-Record the screen first, then Joan records the voice over it. The voice-over is about 140 words, which fits 60 s at a steady pace. Format: 1280×800, browser plus one terminal shot. Say "synthetic sample" once. Call it a pre-check and review criteria, not advice; don't claim it replaces the bank's examiner.
-
-Open https://lc-checker.joanduarte.workers.dev (the live demo) at 1280×800, plus a terminal in the repo for the optional CLI shot.
+Record https://lc-checker.joanduarte.workers.dev at 1280×800 (plus one optional terminal shot), then record ~140 words of voice-over. Say "synthetic sample" once and frame output as review criteria, not legal or banking advice.
 
 | Time | Screen (record this) | Voice-over (read this) |
 |---|---|---|

@@ -98,8 +98,6 @@ def bump_number(text, delta):
     return text.replace(raw, f"{val:,.{decimals}f}", 1)
 
 
-# ---------------------------------------------------------------- the mutations
-
 def late_presentation(c):
     c.set("cover_letter", "Presentation date", str(c.shipped() + timedelta(days=c.lc["presentation_days"] + 4)))
 
@@ -113,7 +111,7 @@ def late_shipment(c):
     new = str(c.lc["latest_shipment"] + timedelta(days=2))
     c.set("bill_of_lading", "Shipped on board date", new)
     inv = c.name_of("commercial_invoice")
-    c.files[inv] = c.files[inv].replace(old, new)   # a careful seller updates the invoice's B/L date too
+    c.files[inv] = c.files[inv].replace(old, new)
 
 
 def wrong_port_of_loading(c):

@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils"
 import { Code } from "./common"
 
 const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "")
-// a field is "flagged" when its value appears in the text of a discrepancy / review finding on this document
 const flagged = (c: Cited, findings: Finding[]) =>
   findings.find((f) => f.severity !== "ok" && squash(c.value).length > 2 && squash(f.found).includes(squash(c.value)))
 
@@ -21,7 +20,6 @@ const STATUS: Record<string, [string, "passed" | "review" | "outline"]> = {
 export function DocumentView({ doc, findings, onClose }: { doc: Doc | null; findings: Finding[]; onClose: () => void }) {
   if (!doc) return null
   const cells = Object.entries(doc.provenance)
-  // mark each quoted line: red if a finding cites its value, amber if AI-extracted and not verified, plain otherwise
   const marks = new Map<string, { field: string; tone: string }>()
   for (const [field, c] of cells) {
     if (!c.quote) continue
