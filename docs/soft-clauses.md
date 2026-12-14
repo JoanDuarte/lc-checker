@@ -2,11 +2,7 @@
 
 > Review criteria set by the author, based on UCP 600 / ISBP 821; the decisions are at the end. Not legal or banking advice.
 
-What `lc-checker review` checks in a **draft MT700**, from the seller's (the trader's) side. Each item has:
-
-- **Severity:** **Amend** (do not accept the credit as drafted), **Negotiate** (ask for the change, but you can live with it) or **Note** (keep it in mind).
-- **Detection:** how the code finds it, always with deterministic rules and no LLM.
-- **Proposed amendment:** the text, ready to send to the buyer.
+Deterministic checks run by `lc-checker review` on a draft MT700 from the seller's side (`lc_checker/review.py`). Severities: **Amend** (do not accept as drafted), **Negotiate** (ask to change, livable), **Note** (keep in mind).
 
 ## A. Soft clauses: the buyer controls whether you get paid
 

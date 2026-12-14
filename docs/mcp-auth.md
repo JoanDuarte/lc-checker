@@ -1,148 +1,61 @@
 # Remote MCP: sign-in with the company identity provider
 
-`POST /mcp` on the Worker (and in the Docker image) serves the same three tools as the stdio server:
-`review_lc_draft`, `apply_amendments` and `check_presentation`. It uses MCP's Streamable HTTP transport, answering
-in plain JSON with no SSE stream and no sessions. Every call needs an OAuth 2.1 access token issued by the company's
-identity provider (IdP).
+`POST /mcp` serves the same three tools as `lc_checker.mcp` over Streamable HTTP (plain JSON, no SSE or sessions) behind OAuth 2.1 RS256 access tokens issued by the company's identity provider (IdP).
 
 ## Design
 
-The server is an OAuth **resource server** (`lc_checker/auth.py`, standard library, about 120 lines). It also
-publishes metadata that points MCP clients at the IdP.
+`lc_checker/auth.py` and `lc_checker/remote.py` implement a stateless OAuth resource server:
 
-- **The IdP is the authorization server.** It handles sign-in, MFA, conditional access and off-boarding. Disable a
-  user in Entra ID and they lose access when their token expires.
-- **The server stores nothing.** It keeps no client registry, no refresh tokens and no session table, so it needs no
-  KV or D1 namespace and holds no secrets beyond config.
-- **Each request is checked fully.** The server verifies the RS256 signature against the IdP's JWKS, which is fetched
-  from `<issuer>/.well-known/openid-configuration`, cached for an hour, and refetched early when a token names an
-  unknown key. It checks `iss`, `aud`, `exp` and `nbf` with 60 s of skew. It accepts only RS256, never `none` or
-  HS256.
-- **Discovery follows RFC 9728 and RFC 8414.**
-  - A request without a valid token gets `401` with
-    `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`.
-  - That document names this host as the authorization server.
-  - This host's `/.well-known/oauth-authorization-server` then lists the IdP's own `authorize` and `token` endpoints,
-    taken from the IdP's discovery document, plus `code_challenge_methods_supported: ["S256"]`.
-  - The reason for this indirection: the MCP spec (2025-11-25) says a client MUST refuse an authorization server
-    whose metadata lacks that field. Entra's OpenID configuration doesn't publish it (checked December 2026), even
-    though Entra does PKCE with S256.
-  - Sign-in still goes straight from the browser to the IdP, and the IdP still signs the tokens. No authorization
-    codes, tokens or client secrets pass through this server.
-- **It fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` and its OAuth metadata answer `503` with a message saying the remote
-  MCP is disabled. If the IdP's keys can't be fetched, the request gets `401`.
-- **Rate limits apply per signed-in user.** The Worker allows 30 calls a minute per user (the hash of issuer and
-  subject). Keying by IP would not work here: claude.ai connectors call from Anthropic's servers, so a whole company
-  would share one budget. Refused tokens are counted per IP, so random tokens don't buy fresh budgets.
+- **IdP owns identity.** Sign-in, MFA, conditional access, and off-boarding stay in Entra ID or any OIDC IdP; this server stores no sessions, client registry, or KV state.
+- **RFC 8414 metadata shim.** The MCP spec (2025-11-25) requires clients to refuse an authorization server whose metadata omits `code_challenge_methods_supported`, and Entra's OpenID configuration does not publish it (checked December 2026) even though Entra supports PKCE `S256`. This host advertises `/.well-known/oauth-authorization-server` copying the IdP's own `authorize` and `token` endpoints plus `S256`, so no codes, tokens, or client secrets pass through here.
+- **Per-user rate limit.** Authenticated `/mcp` calls are limited per user hash (`iss|sub`), not per IP, because claude.ai connectors share Anthropic egress IPs. Refused tokens count per IP.
+- **Why not `@cloudflare/workers-oauth-provider`:** it is JavaScript (this Worker is Python) and stores tokens/clients in KV, duplicating an existing Entra ID login.
 
-The alternative was `@cloudflare/workers-oauth-provider`, which makes the Worker its own authorization server with
-dynamic client registration. That is a JavaScript library, and this Worker is Python. It would also put tokens and
-client records in KV that someone has to secure and rotate. A company that already runs Entra ID shouldn't need a
-second login system for one tool.
+## Roles and configuration
 
-## Roles
+Roles come from `roles` (Entra app roles) or `scope`/`scp`: `LcChecker.Read` calls the three tools, `LcChecker.Admin` also calls `server_status` (config/cache only, no documents or secrets), and unassigned tokens receive `403`.
 
-| Role | Entra app role (default) | Can |
-|---|---|---|
-| reader | `LcChecker.Read` | list and call the three tools |
-| admin | `LcChecker.Admin` | everything a reader can, plus `server_status`: issuer, audience, role names, JWKS cache, bindings. It returns no documents and no secrets. |
-| (none) | none | gets `403 insufficient_scope`: signed in but not assigned |
-
-The server reads roles from the `roles` claim (Entra app roles) or from `scope` / `scp` (other IdPs). It reads the
-role names from `MCP_READER_ROLE` and `MCP_ADMIN_ROLE`.
-
-## Configuration
-
-| Variable | Example | |
+| Variable | Example | Notes |
 |---|---|---|
 | `MCP_ISSUER` | `https://login.microsoftonline.com/<tenant-id>/v2.0` | required |
-| `MCP_AUDIENCE` | `<application (client) id of the API app>` | required; see the Entra note on v2 tokens below |
-| `MCP_SCOPES` | `api://lc-checker/mcp.access` | the scope MCP clients request; Entra needs it |
-| `MCP_JWKS_URL` | | optional; discovered from the issuer by default |
+| `MCP_AUDIENCE` | `<API app client id>` | required; Entra v2 `aud` is the client ID, not the App ID URI |
+| `MCP_SCOPES` | `api://lc-checker/mcp.access` | scope MCP clients request (required by Entra) |
+| `MCP_JWKS_URL` | | optional; discovered from issuer by default |
 | `MCP_READER_ROLE` / `MCP_ADMIN_ROLE` | `LcChecker.Read` / `LcChecker.Admin` | optional |
 
-On Cloudflare, set these as secrets so they survive deploys and stay out of the repo:
-
-```sh
-npx wrangler secret put MCP_ISSUER
-npx wrangler secret put MCP_AUDIENCE
-npx wrangler secret put MCP_SCOPES
-```
-
-In Docker, pass them as `-e` variables. Behind a proxy, also set `PUBLIC_URL=https://your-host`, so that the
-metadata document and the `Origin` check use the public address.
+On Cloudflare, set these with `npx wrangler secret put <NAME>`. In Docker, pass `-e` variables and set `PUBLIC_URL=https://your-host` when behind a proxy so metadata URLs and `Origin` checks match.
 
 ## Microsoft Entra ID, step by step
 
-1. **Register the API.** Go to Entra admin center → App registrations → New registration → "lc-checker MCP",
-   single tenant.
-   - In **Expose an API**, set the Application ID URI to `api://lc-checker` and add a delegated scope named
-     `mcp.access`.
-   - In **App roles**, create `LcChecker.Read` and `LcChecker.Admin`, with allowed member types Users/Groups.
-   - In the **Manifest**, set `"requestedAccessTokenVersion": 2`. Without it, Entra issues v1 tokens, whose issuer
-     is `https://sts.windows.net/<tenant-id>/` and would not match `MCP_ISSUER`.
-   - Note that the `aud` of a v2 token is the API app's **Application (client) ID**, not `api://lc-checker`. Use the
-     client ID as `MCP_AUDIENCE`.
-2. **Assign people.** Go to Enterprise applications → "lc-checker MCP" → Properties and set **Assignment required =
-   Yes**. Then, under Users and groups, assign groups to Read or Admin. Anyone not assigned can't get a token for the
-   API.
-3. **Register the client that Claude uses.** Entra has no dynamic client registration, so Claude uses a
-   pre-registered client.
-   - Create a second app registration, "lc-checker Claude connector".
-   - Add a Web redirect URI, `https://claude.ai/api/mcp/auth_callback`, and create a client secret.
+1. **Register the API** (Entra admin center → App registrations → New registration → "lc-checker MCP", single tenant):
+   - **Expose an API:** set Application ID URI to `api://lc-checker` and add delegated scope `mcp.access`.
+   - **App roles:** create `LcChecker.Read` and `LcChecker.Admin` (Users/Groups).
+   - **Manifest:** set `"requestedAccessTokenVersion": 2` (v1 tokens emit `sts.windows.net` as `iss` and fail `MCP_ISSUER`).
+   - Use the API app's **Application (client) ID** as `MCP_AUDIENCE`.
+2. **Assign users:** Enterprise applications → "lc-checker MCP" → Properties → **Assignment required = Yes**, then assign users/groups to Read or Admin.
+3. **Register the Claude client** (Entra has no dynamic client registration):
+   - Create app registration "lc-checker Claude connector", add Web redirect URI `https://claude.ai/api/mcp/auth_callback`, and create a client secret.
    - Under API permissions, add `lc-checker MCP / mcp.access` and grant admin consent.
-4. **Configure the server.** Set `MCP_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0`,
-   `MCP_AUDIENCE=<API app client id>` and `MCP_SCOPES=api://lc-checker/mcp.access`.
-5. **Add the connector in Claude.** Go to Settings → Connectors → Add custom connector and enter the URL
-   `https://<your-worker>/mcp`. Under **Advanced settings**, enter the client ID and secret from step 3. For Claude
-   Code, run:
-   `claude mcp add --transport http lc-checker https://<your-worker>/mcp --client-id <id> --client-secret --callback-port 8765`.
-   In that case, also register `http://localhost:8765/callback` as a redirect URI on the client app.
+4. **Configure the server:** set `MCP_ISSUER`, `MCP_AUDIENCE`, and `MCP_SCOPES`.
+5. **Connect Claude:** Settings → Connectors → Add custom connector (`https://<your-worker>/mcp`) with the client ID and secret under **Advanced settings**. For Claude Code, add `http://localhost:8765/callback` as a redirect URI and run `claude mcp add --transport http lc-checker https://<your-worker>/mcp --client-id <id> --client-secret --callback-port 8765`.
 
-**Not yet tested against a real Entra tenant or a real Claude connector.** Two points to check on the first
-connection:
+**Not yet tested against a real Entra tenant or Claude connector.** Two things to verify on first live connection:
 
-- **The metadata indirection.** It follows the spec, and Entra's discovery document was checked: it has
-  `authorization_endpoint`, `token_endpoint` and `jwks_uri`, and no `code_challenge_methods_supported`. The full
-  sign-in in Claude has not been run.
-- **The `resource` parameter.** The spec requires MCP clients to send RFC 8707 `resource=<server>/mcp` on both the
-  authorize and token requests.
-  - Community reports (not Microsoft docs) say Entra v2 accepts `resource` only when it matches the resource part of
-    the requested scope, and otherwise fails with AADSTS9010010. A client that adds a trailing slash fails the same
-    way.
-  - If that holds, the fix is in step 1, not in a proxy. Set the API's Application ID URI to the server's `/mcp` URL,
-    for example `https://lc.example.com/mcp`, and set `MCP_SCOPES=https://lc.example.com/mcp/mcp.access`.
-  - Entra only allows an `https://` App ID URI on a domain verified in the tenant, so this needs a custom domain,
-    not `workers.dev`.
-  - The audience check is unaffected, because v2 tokens still carry the client ID.
+- **Metadata shim:** Entra's discovery document was verified to omit `code_challenge_methods_supported`, but full browser sign-in in Claude has not run.
+- **RFC 8707 `resource` parameter:** community reports (not Microsoft docs) say Entra v2 fails with `AADSTS9010010` unless `resource=<server>/mcp` matches the scope's App ID URI (including no trailing slash). If so, set the API's Application ID URI to `https://<custom-domain>/mcp` and `MCP_SCOPES=https://<custom-domain>/mcp/mcp.access` (Entra requires a tenant-verified domain, not `workers.dev`; `MCP_AUDIENCE` stays the client ID).
 
 ## Testing without an IdP
 
-- **Throwaway IdP.** Run `python3 scripts/dev_idp.py` to start a test IdP on `http://127.0.0.1:8790`. It makes a
-  fresh RSA key, serves discovery and the JWKS, and prints signed tokens for a reader, an admin and a user with no
-  role. Put this in `.dev.vars`, which is gitignored and which `wrangler dev` reads:
+- **Throwaway IdP:** run `python3 scripts/dev_idp.py` (`http://127.0.0.1:8790`) to generate an ephemeral RSA key and print reader, admin, and no-role tokens. Put in gitignored `.dev.vars`:
 
   ```sh
   MCP_ISSUER=http://127.0.0.1:8790
   MCP_AUDIENCE=api://lc-checker
   ```
 
-  ```sh
-  npx wrangler dev
-  curl -X POST localhost:8787/mcp -H "Authorization: Bearer <reader token>" \
-       -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-  ```
-
-  The test IdP only issues tokens; it has no login page. It tests what this server does (signature, issuer,
-  audience, expiry, roles), not the browser sign-in.
-- **Static dev token.** Add `LC_ENV=dev` and `MCP_DEV_TOKEN=<32+ random characters>` to `.dev.vars`. That token
-  then acts as an admin. It is ignored unless `LC_ENV=dev` is set, it's never in `wrangler.toml`, and
-  `.dev.vars.example` (which the Deploy button turns into secrets) doesn't mention it. Use it with any MCP client:
+  Then run `npx wrangler dev` and call `POST http://localhost:8787/mcp` with `Authorization: Bearer <token>`. Tests token verification and roles, not browser login.
+- **Static dev token:** add `LC_ENV=dev` and `MCP_DEV_TOKEN=<32+ random chars>` to `.dev.vars` (ignored unless `LC_ENV=dev`; omitted from `wrangler.toml` and `.dev.vars.example`):
 
   ```sh
   claude mcp add --transport http lc-local http://localhost:8787/mcp --header "Authorization: Bearer <dev token>"
   ```
-
-`tests/test_remote.py` covers both paths and a real HTTP session against `lc_checker.web`. It also covers the
-rejections: bad signature, a key from another IdP, wrong issuer or audience, expired, `alg: none`, HS256 signed
-with the public key, unknown `kid`, the IdP being down, no role, and a cross-site `Origin`.
