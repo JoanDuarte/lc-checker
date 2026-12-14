@@ -47,6 +47,23 @@ class Apply(unittest.TestCase):
         r = apply_amendments(LC, [mt707(1, ":32B:USD10000,00"), mt707(2, ":33B:USD2500,50")])
         self.assertAlmostEqual(parse_mt700(r["in_force"])["amount"], 307499.50)
 
+    def test_amount_currency_mismatch_is_warned_and_not_applied(self):
+        for body in (":32B:EUR50000,00", ":33B:EUR50000,00"):
+            r = apply_amendments(LC, [mt707(1, body)])
+            self.assertAlmostEqual(parse_mt700(r["in_force"])["amount"], 300000.0)
+            self.assertTrue(any("EUR" in w and "USD" in w for w in r["warnings"]), r["warnings"])
+            self.assertTrue(any("EUR" in c for c in r["log"][0]["changes"]), r["log"][0]["changes"])
+
+    def test_amount_over_decrease_is_warned_and_does_not_crash(self):
+        for body in (":33B:USD400000,00", ":33B:USD300000,00"):
+            a = mt707(1, body)
+            r = check(LC, DOCS, use_llm=False, amendments=[a])
+            self.assertEqual(r["lc"]["amount"], "300000.0")
+            self.assertTrue(any("33B" in w for w in r["amendments"]["warnings"]), r["amendments"]["warnings"])
+        r_mixed = check(LC, DOCS, use_llm=False, amendments=[mt707(1, ":32B:USD100000,00", status="PENDING"), mt707(2, ":33B:USD350000,00")])
+        self.assertEqual(r_mixed["lc"]["amount"], "300000.0")
+        self.assertTrue(any("33B" in w for w in r_mixed["amendments"]["warnings"]))
+
     def test_narrative_codes(self):
         ops = narrative_ops("/DELETE/+PACKING LIST IN 1 ORIGINAL\n/ADD/+CERTIFICATE OF ORIGIN ISSUED BY CHAMBER OF COMMERCE.")
         new, notes = apply_narrative("+INVOICE IN 3 ORIGINALS\n+PACKING LIST IN 1 ORIGINAL AND 2 COPIES.", ops, is_list=True)
