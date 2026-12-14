@@ -161,6 +161,31 @@ class Rules(unittest.TestCase):
         del docs["05_packing_list.txt"]
         self.assertFlags(run(lc, docs), "required_document")
 
+    def test_duplicate_documents_of_same_kind_are_all_checked(self):
+        lc, docs = corrected()
+        bad_inv = docs["01_commercial_invoice.txt"].replace("281,830.68", "999,999.00").replace(
+            "HIGH GRADE LEAD/SILVER ORE", "SCRAP IRON"
+        )
+        r = run(lc, {**docs, "99_second_invoice.txt": bad_inv})
+        self.assertEqual(r["verdict"], "DISCREPANT")
+        self.assertFlags(r, "amount")
+        self.assertFlags(r, "invoice_description")
+
+        split_inv = docs["01_commercial_invoice.txt"].replace("281,830.68", "100,000.00")
+        r_sum = run(lc, {**docs, "99_second_invoice.txt": split_inv})
+        self.assertFlags(r_sum, "amount")
+
+        bad_bl = docs["02_bill_of_lading.txt"].replace("Shipped on board date: 2026-10-22", "Shipped on board date: 2026-11-05").replace(
+            "Clean on board.", "2 bags torn on loading."
+        )
+        r_bl = run(lc, {**docs, "99_second_bl.txt": bad_bl})
+        self.assertFlags(r_bl, "latest_shipment")
+        self.assertFlags(r_bl, "bl_clean")
+
+        bad_weight_inv = docs["01_commercial_invoice.txt"].replace("124.650", "130.000")
+        r_wt = run(lc, {**docs, "99_second_invoice.txt": bad_weight_inv})
+        self.assertFlags(r_wt, "consistency")
+
     def test_insurance_not_endorsed(self):
         r = tweak("06_insurance_certificate.txt", "Endorsement: Endorsed in blank by the assured", "Endorsement: none")
         self.assertFlags(r, "insurance_endorsement")
