@@ -156,6 +156,31 @@ class WorkerEntry(unittest.TestCase):
         self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS})).body["verdict"], "DISCREPANT")
 
+    def test_malformed_inputs_never_return_500(self):
+        big_weight = [dict(d, content=d["content"].replace("124,800", "9" * 308)) for d in DOCS]
+        r_wt = self.post(json.dumps({"lc": LC, "docs": big_weight}))
+        self.assertEqual(r_wt.status, 200)
+        json.dumps(r_wt.body, allow_nan=False)
+
+        r_days = self.post(json.dumps({"lc": LC.replace("21 DAYS", "9999999999 DAYS"), "docs": DOCS}))
+        self.assertEqual(r_days.status, 400)
+        self.assertIn("48", r_days.body["error"])
+
+        far_bl = [dict(d, content=d["content"].replace("Shipped on board date: 2026-10-22", "Shipped on board date: 9999-12-30")) for d in DOCS]
+        self.assertEqual(self.post(json.dumps({"lc": LC, "docs": far_bl})).status, 200)
+
+        for cl in ("abc", "-1"):
+            self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS}), length=cl).status, 400)
+            self.assertEqual(self.post("{}", path="/mcp", length=cl).status, 400)
+
+        no_32b = "\n".join(l for l in LC.splitlines() if not l.startswith(":32B:"))
+        r_32b = self.post(json.dumps({"lc": no_32b, "docs": DOCS, "amendments": [S["amendments"][2]["content"]]}))
+        self.assertEqual(r_32b.status, 400)
+        self.assertIn("32B", r_32b.body["error"])
+
+        r_rev = self.post(json.dumps({"draft": S["draft"]["content"], "contract": "Provisional payment: none\n"}), path="/api/review")
+        self.assertEqual(r_rev.status, 200)
+
     def test_mcp_route_and_metrics(self):
         points = []
         env = types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=points.append))
