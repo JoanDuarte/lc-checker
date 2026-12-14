@@ -50,13 +50,13 @@ class Extract(unittest.TestCase):
     def test_fields_and_provenance_from_text(self):
         reply = answer(port_of_discharge=cell("Tianjin Xingang, China", "Port of discharge: Tianjin Xingang, China"),
                        gross_weight_kg=cell("124,800", "Gross weight (kg): 124,800"),
-                       vessel=cell("MV OCEAN STAR", "Vessel: MV OCEAN STAR"))   # hallucinated: not in the document
+                       vessel=cell("MV OCEAN STAR", "Vessel: MV OCEAN STAR"))
         with mock.patch.object(llm, "_ask", return_value=reply):
             doc = llm.extract(text=BL_TEXT)
         self.assertEqual(doc["gross_weight_kg"], 124800)
         self.assertEqual(doc["provenance"]["port_of_discharge"]["status"], "verified")
         self.assertEqual(doc["provenance"]["vessel"]["status"], "quote not found")
-        self.assertNotIn("consignee", doc["provenance"])  # absent fields carry no provenance
+        self.assertNotIn("consignee", doc["provenance"])
 
     def test_pdf_without_text_layer_is_unverified(self):
         reply = answer(port_of_discharge=cell("Shanghai, China", "Port of discharge: Shanghai, China"))

@@ -23,7 +23,6 @@ def discrepancies(report):
     return sorted((f["rule"], f["document"]) for f in report["findings"] if f["severity"] == "discrepancy")
 
 
-# The four planted errors and how to correct each one.
 FIXES = {
     "07_cover_letter.txt": ("Presentation date: 2026-11-16", "Presentation date: 2026-11-10"),
     "02_bill_of_lading.txt": ("Port of discharge: Tianjin Xingang, China", "Port of discharge: Shanghai, China"),
@@ -80,7 +79,6 @@ class Sample(unittest.TestCase):
         ])
 
     def test_every_rule_is_counted(self):
-        # the UI says it runs len(RULES) checks; the verdict line must add up to the same number
         from lc_checker.rules import RULES
         c = run(*load())["counts"]
         self.assertEqual(sum(c.values()), len(RULES))

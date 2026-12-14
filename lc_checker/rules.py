@@ -14,12 +14,12 @@ DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "
 
 @dataclass
 class Finding:
-    rule: str          # short id, e.g. "presentation_period"
-    severity: str      # discrepancy | review | not_checked | ok
-    document: str      # which document it is about
-    reference: str     # UCP 600 / ISBP 821 citation
-    found: str         # what the documents say
-    fix: str = ""      # what to correct before presenting
+    rule: str
+    severity: str
+    document: str
+    reference: str
+    found: str
+    fix: str = ""
 
     def to_dict(self):
         return asdict(self)
@@ -65,8 +65,6 @@ def shipment_date(docs):
 def presentation_date(docs):
     cl = by_kind(docs).get("cover_letter")
     return cl and cl.get("presentation_date")
-
-# ---------------------------------------------------------------- rules
 
 def required_documents(lc, docs):
     have = by_kind(docs)
@@ -136,7 +134,7 @@ def ports(lc, docs):
     for d in docs:
         for field, lc_field, ref in (("port_of_loading", "port_of_loading", "44E"), ("port_of_discharge", "port_of_discharge", "44F")):
             val = d.get(field)
-            want = norm(lc[lc_field]).replace("PORT OF ", "").split(",")[0].split()[:1]  # e.g. ["DURBAN"]; [] if 44E/44F is empty
+            want = norm(lc[lc_field]).replace("PORT OF ", "").split(",")[0].split()[:1]
             if not val or not want:
                 continue
             if want[0] not in norm(val):
@@ -438,7 +436,6 @@ def impossible_dates(lc, docs):
     out = [Finding("impossible_date", DISCREPANCY, name(d.get("kind")), "UCP 600 Art. 14(d); ISBP 821 section A (dates)",
                    f"{field.replace('_', ' ').capitalize()} \"{raw}\" is not a real date.", "Re-issue the document with a valid date.")
            for d in docs for field, raw in (d.get("bad_dates") or {}).items()]
-    # like every other rule, a pass is reported, so "N checks passed" counts this one too
     return out or [Finding("impossible_date", OK, "All", "UCP 600 Art. 14(d)", "Every date on the documents is a real calendar date.")]
 
 

@@ -37,7 +37,7 @@ class DraftReview(unittest.TestCase):
     def test_issued_credit_only_needs_negotiating(self):
         r = review(FINAL)
         self.assertEqual(r["verdict"], "NEGOTIATE")
-        self.assertEqual(ids(r), ["C10", "C11", "C8", "C9"])  # 43P/43T prohibited on containers: negotiate, not amend
+        self.assertEqual(ids(r), ["C10", "C11", "C8", "C9"])
 
     def test_issued_credit_matches_contract(self):
         self.assertEqual(ids(review(FINAL, CONTRACT)), ["C10", "C11", "C8", "C9"])
@@ -84,7 +84,6 @@ class SingleChecks(unittest.TestCase):
         self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["amend"])
         text = add_47a(text, "BALANCE DRAWING AGAINST FINAL INVOICE, TO BE PRESENTED WITHIN 25 DAYS AFTER DISCHARGE.")
         self.assertEqual([r["severity"] for r in review(text)["risks"] if r["id"].startswith("B4")], ["note"])
-        # the balance drawing needs an expiry that leaves it time; otherwise it stays an amend
         self.assertEqual([r["severity"] for r in review(text.replace("WITHIN 25 DAYS", "WITHIN 90 DAYS"))["risks"] if r["id"].startswith("B4")], ["amend"])
 
     def test_copy_set_deadline(self):
@@ -92,7 +91,7 @@ class SingleChecks(unittest.TestCase):
         self.assertTrue(self.flagged(add_47a(FINAL, clause.format("48 HOURS")), "B6"))
         self.assertTrue(self.flagged(add_47a(FINAL, clause.format("2 BANKING DAYS")), "B6"))
         self.assertFalse(self.flagged(add_47a(FINAL, clause.format("5 BANKING DAYS")), "B6"))
-        self.assertTrue(self.flagged(add_47a(FINAL, clause.format("4 DAYS")), "B6"))       # calendar: may hold only 2 banking days
+        self.assertTrue(self.flagged(add_47a(FINAL, clause.format("4 DAYS")), "B6"))
         self.assertFalse(self.flagged(add_47a(FINAL, clause.format("10 CALENDAR DAYS")), "B6"))
 
     def test_sanctions_discretion(self):
@@ -101,14 +100,14 @@ class SingleChecks(unittest.TestCase):
 
     def test_partial_shipment_and_transhipment(self):
         bulk = FINAL.replace("PACKED IN BIG BAGS IN 20FT CONTAINERS", "IN BULK")
-        self.assertFalse(self.flagged(bulk, "C11"))   # no containers: transhipment prohibition is fine
-        self.assertFalse(self.flagged(bulk, "C10"))   # 125 WMT in one hold
+        self.assertFalse(self.flagged(bulk, "C11"))
+        self.assertFalse(self.flagged(bulk, "C10"))
         self.assertTrue(self.flagged(bulk.replace("125 WMT", "80,000 WMT"), "C10"))
         self.assertFalse(self.flagged(with_tag(FINAL, "43P", "ALLOWED"), "C10"))
 
     def test_origin_issuer(self):
         coo = lambda body: FINAL.replace("+PACKING LIST", f"+CERTIFICATE OF ORIGIN ISSUED BY {body}.\n+PACKING LIST")
-        self.assertFalse(self.flagged(coo("THE CHAMBER OF COMMERCE OF MALAWI"), "C12"))   # 45A origin Malawi, in transit via Durban
+        self.assertFalse(self.flagged(coo("THE CHAMBER OF COMMERCE OF MALAWI"), "C12"))
         self.assertTrue(self.flagged(coo("THE CHAMBER OF COMMERCE OF ZAMBIA"), "C12"))
         self.assertFalse(self.flagged(FINAL.replace("+PACKING LIST", "+CERTIFICATE OF ORIGIN ISSUED BY THE CHAMBER OF COMMERCE OF SOUTH AFRICA.\n+PACKING LIST"), "C12"))
 

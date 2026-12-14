@@ -13,7 +13,6 @@ const VERDICT: Record<string, [Tone, string]> = {
   REVIEW: ["review", "To review: wording the rules could not settle"],
   COMPLIANT: ["passed", "Complying: no discrepancies found"],
 }
-// "PORT OF DURBAN, SOUTH AFRICA" -> "Durban"
 const place = (p: string) => p.replace(/^PORT OF /i, "").split(",")[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : w.endsWith("y") ? "" : "s"}`.replace(/y$/, n === 1 ? "y" : "ies")
 

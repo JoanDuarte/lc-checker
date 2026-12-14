@@ -40,7 +40,7 @@ class Remedies(unittest.TestCase):
         self.assertEqual(c["as_is"]["discrepancies"], 4)
         self.assertEqual(c["fix_first"]["fixed"], 3)
         self.assertEqual(c["fix_first"]["still_discrepant"], 1)
-        self.assertEqual(c["fix_first"]["days_late"], 15)  # carrier B/L (5) then waiver (10)
+        self.assertEqual(c["fix_first"]["days_late"], 15)
         self.assertAlmostEqual(c["as_is"]["funding"], 281830.68 * 0.075 / 360 * 10, places=2)
         self.assertEqual(c["last_day"], "2026-11-12")
 
@@ -53,8 +53,8 @@ class Remedies(unittest.TestCase):
         docs = dict(DOCS)
         docs["07_cover_letter.txt"] = docs["07_cover_letter.txt"].replace("Presentation date: 2026-11-16", "Presentation date: 2026-11-10")
         rem = {f["rule"]: f["remedy"] for f in run(docs)["findings"] if "remedy" in f}
-        self.assertNotIn("presentation_period", rem)          # on time now
-        self.assertEqual(rem["ports"]["action"], "waiver")      # B/L takes 5 days, 2 left
+        self.assertNotIn("presentation_period", rem)
+        self.assertEqual(rem["ports"]["action"], "waiver")
         self.assertEqual(rem["invoice_description"]["action"], "re-issue")
 
     def test_compliant_presentation_has_no_cost(self):

@@ -13,22 +13,21 @@ from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_numbe
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
 DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
               "Check every finding against the original documents.")
-# Thresholds: review criteria set by the author, based on UCP 600 / ISBP 821 (docs/soft-clauses.md); change them here.
-PRESENTATION_NEGOTIATE_BELOW = 14  # B2: field 48 under this many days -> negotiate (UCP 600 Art. 14(c) default is 21)
-PRESENTATION_AMEND_BELOW = 7       # B2: under this -> amend
-COPY_SET_MIN_BANKING_DAYS = 3      # B6: beneficiary's certificate of sending copies to the applicant
-ONE_VESSEL_MAX_MT = 60000          # C10: a cargo above this does not fit one vessel (one figure for all trades; per-commodity if it matters)
+PRESENTATION_NEGOTIATE_BELOW = 14
+PRESENTATION_AMEND_BELOW = 7
+COPY_SET_MIN_BANKING_DAYS = 3
+ONE_VESSEL_MAX_MT = 60000
 
 
 @dataclass
 class Risk:
-    id: str           # e.g. "A1 applicant-document"
-    severity: str     # amend | negotiate | note
-    field: str        # MT700 field(s) it is about
-    title: str        # one line
-    found: str        # what the draft says
-    why: str          # why it hurts the seller
-    amendment: str = ""  # text to request, SWIFT style
+    id: str
+    severity: str
+    field: str
+    title: str
+    found: str
+    why: str
+    amendment: str = ""
 
     def to_dict(self):
         return asdict(self)
@@ -59,8 +58,6 @@ def find(t, pattern):
             return tag, item, m
     return None
 
-
-# ------------------------------------------------------------------ A. soft clauses
 
 def applicant_document(lc, t):
     out = []
@@ -147,8 +144,6 @@ def non_documentary(lc, t):
     return out
 
 
-# ------------------------------------------------------------------ B. dates
-
 def expiry_gap(lc, t):
     if not lc["latest_shipment"]:
         return []
@@ -177,7 +172,7 @@ def expiry_abroad(lc, t):
     avail = flat(t.get("41A", "") or t.get("41D", ""))
     if not place or not ben_country:
         return []
-    ben = " ".join(ben_country[-2:])  # e.g. "SOUTH AFRICA"
+    ben = " ".join(ben_country[-2:])
     if ben_country[-1] in place:
         return []
     with_issuer = "ISSUING BANK" in avail or not avail
@@ -222,7 +217,6 @@ def copy_set_deadline(lc, t):
         return []
     tag, item, m = hit
     n, unit = int(m.group(4)), m.group(5)
-    # 3 banking days can span a weekend: hours and calendar (or plain) days need 2 more to give the same time
     banking = re.match(r"(BANKING|WORKING|BUSINESS)", unit)
     days = n / 24 if unit == "HOURS" else n
     if days >= COPY_SET_MIN_BANKING_DAYS + (0 if banking else 2):
@@ -243,8 +237,6 @@ def sanctions_discretion(lc, t):
                  "Worded around the bank's own policy, the clause turns the undertaking into an option. Common, and rarely removed; ask to narrow it.",
                  "SANCTIONS CLAUSE TO APPLY ONLY TO SANCTIONS LAWS AND REGULATIONS BINDING ON THE ISSUING BANK. DELETE REFERENCES TO INTERNAL POLICY OR DISCRETION.")]
 
-
-# ------------------------------------------------------------------ C. internal consistency
 
 def containerised(lc):
     return bool(re.search(r"CONTAINERS?\b|\b\d+\s*X\s*(20|40)\s*(FT|')", flat(lc["goods"]) + " " +
@@ -290,7 +282,7 @@ def origin_issuer(lc, t):
         origin = re.search(r"(?m)^\s*(?:COUNTRY OF )?ORIGIN:?\s+(.+?)\s*$", t.get("45A", "").upper())
         origin_words = origin.group(1).replace(",", " ").split() if origin else []
         if (country in issuer or "BENEFICIARY" in issuer or "INDEPENDENT" in issuer
-                or (origin_words and origin_words[-1] in issuer)):  # issued in the 45A origin country (cargo in transit): normal
+                or (origin_words and origin_words[-1] in issuer)):
             continue
         return [Risk("C12 origin-issuer", NOTE, tag, "Certificate of origin from a body outside the loading and origin countries", quote(item),
                      f"Issuer \"{issuer.title()}\" names neither {' '.join(loading[-2:]).title()}, the loading country, nor the origin in 45A. "
@@ -344,7 +336,7 @@ def bl_to_applicant(lc, t):
 def charter_party(lc, t):
     goods = flat(lc["goods"])
     hit = find(t, r"CHARTER PARTY (BILLS? OF LADING|B/LS?) (ARE |IS )?NOT (ACCEPTABLE|ALLOWED)")
-    if hit and re.search(r"\bBULK\b", goods) and not containerised(lc):  # containers move on liner B/Ls: never flagged
+    if hit and re.search(r"\bBULK\b", goods) and not containerised(lc):
         tag, item, _ = hit
         return [Risk("C4 charter-party", AMEND, tag, "Bulk cargo, but charter party B/Ls refused", quote(item),
                      "Bulk cargo usually moves under a charter party B/L: the document you will hold does not comply.",
@@ -416,8 +408,6 @@ def no_confirmation(lc, t):
                  "Issuing-bank and country risk stay with the seller. Whether that matters depends on the bank, not on the text.",
                  "ADVISING BANK REQUESTED TO ADD ITS CONFIRMATION (or arrange silent confirmation).")]
 
-
-# ------------------------------------------------------------------ D. against the sales contract
 
 def parse_contract(text):
     """'Label: value' lines -> dict of contract terms used by the D checks."""
@@ -501,7 +491,6 @@ def review(lc_text, contract_text=None):
     t = mt700_tags(lc_text)
     lc = parse_mt700(lc_text)
     risks = [r for check in CHECKS for r in check(lc, t)]
-    # a clause already flagged by a specific check is not repeated as a generic A7 note
     specific = {r.found for r in risks if not r.id.startswith("A7")}
     risks = [r for r in risks if not (r.id.startswith("A7") and r.found in specific)]
     if contract_text:

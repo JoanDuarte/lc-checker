@@ -11,11 +11,10 @@ from .parse import mt700_tags, parse_swift_amount, split_items
 
 ACCEPTED, REJECTED, PENDING = "accepted", "rejected", "pending"
 
-# MT707 field -> MT700 field it replaces outright
 REPLACE = {"39A": "39A", "39C": "39C", "41A": "41A", "41D": "41D", "42C": "42C", "42A": "42A", "42D": "42D",
            "42M": "42M", "42P": "42P", "43P": "43P", "43T": "43T", "44A": "44A", "44E": "44E", "44F": "44F",
            "44B": "44B", "44C": "44C", "44D": "44D", "48": "48", "49": "49", "71D": "71D", "40E": "40E"}
-NARRATIVE = {"45B": "45A", "46B": "46A", "47B": "47A"}  # /ADD/ /DELETE/ /REPALL/ codes
+NARRATIVE = {"45B": "45A", "46B": "46A", "47B": "47A"}
 
 
 def flat(s):
@@ -129,7 +128,7 @@ def apply_amendments(lc_text, mt707_texts):
             a["status"] = REJECTED
         if re.search(r"DEEMED (TO BE )?ACCEPTED|UNLESS REJECTED", flat(a["raw"])):
             warnings.append(f"Amendment {n} says it is deemed accepted unless rejected: that provision is disregarded (UCP 600 Art. 10(f)).")
-        changes = apply_one(dict(with_pending), a)  # describe it against the latest text
+        changes = apply_one(dict(with_pending), a)
         if a["status"] == ACCEPTED:
             apply_one(in_force, a)
             apply_one(with_pending, a)

@@ -52,7 +52,6 @@ def main():
         page.screenshot(path=str(DOCS / "cli-report.png"), full_page=True)
         page.close()
 
-        # CLI screencast: type the command, then print the report line by line.
         # Screenshots per frame + ffmpeg concat (Playwright video pads the frame with grey).
         cmd = "$ lc-checker examples/lead-silver-ore"
         lines = ansi_to_html(render(report, color=True)).split("\n")

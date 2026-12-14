@@ -20,7 +20,7 @@ import json
 import time
 
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")  # DigestInfo(SHA-256), RFC 8017 9.2
-LEEWAY = 60  # seconds of clock skew tolerated on exp / nbf
+LEEWAY = 60
 JWKS_TTL, JWKS_MIN_REFRESH = 3600, 300
 
 
@@ -53,7 +53,7 @@ def verify(token, keys, issuer, audience, now=None):
     try:
         h64, p64, s64 = token.split(".")
         header, claims, sig = json.loads(b64url(h64)), json.loads(b64url(p64)), b64url(s64)
-    except ValueError:  # wrong shape, bad base64 or bad JSON
+    except ValueError:
         raise AuthError("malformed token") from None
     if not isinstance(header, dict) or not isinstance(claims, dict):
         raise AuthError("malformed token")
@@ -94,7 +94,7 @@ def user_ref(claims):
     return hashlib.sha256(f"{claims.get('iss')}|{claims.get('sub')}".encode()).hexdigest()[:12]
 
 
-_jwks: dict = {}  # url -> (fetched_at, keys or discovery doc); per process / per Worker isolate
+_jwks: dict = {}
 
 
 async def discovery(cfg, fetch_json, now=None):
@@ -137,7 +137,7 @@ async def authenticate(headers, cfg, fetch_json, now=None):
         raise AuthError("malformed token") from None
     try:
         keys = await signing_keys(cfg, fetch_json, kid, now)
-    except Exception:  # IdP unreachable or answering junk: reject, never fall open
+    except Exception:
         raise AuthError("could not fetch the identity provider's keys") from None
     claims = verify(token, keys, cfg["MCP_ISSUER"], cfg["MCP_AUDIENCE"], now)
     return role(claims, cfg), user_ref(claims)

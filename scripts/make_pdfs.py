@@ -46,7 +46,7 @@ def main():
     for d in (PDF, SCAN):
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
-        shutil.copy(SRC / "00_mt700.txt", d / "00_mt700.txt")  # the credit arrives as a SWIFT message, not a PDF
+        shutil.copy(SRC / "00_mt700.txt", d / "00_mt700.txt")
     tmp = ROOT / "docs" / "_pdf_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:

@@ -8,13 +8,12 @@ from datetime import timedelta
 from .rules import DISCREPANCY
 
 DEFAULT_COSTS = {
-    "discrepancy_fee": 100.0,     # per discrepant presentation; replaced by the 47A figure when the credit states one
-    "courier": 60.0,              # sending re-issued originals
-    "cost_of_funds": 0.075,       # annual rate used to price days of delayed payment
-    "waiver_days": 10,            # refusal notice (Art. 16), applicant's waiver, bank pays: calendar days lost
+    "discrepancy_fee": 100.0,
+    "courier": 60.0,
+    "cost_of_funds": 0.075,
+    "waiver_days": 10,
 }
 
-# who issues each document and how many calendar days a corrected original takes
 ISSUER = {
     "Commercial invoice": ("beneficiary", 1),
     "Packing list": ("beneficiary", 1),
@@ -25,7 +24,6 @@ ISSUER = {
     "Certificate of weight": ("inspection company", 3),
 }
 
-# rules whose discrepancy no re-issued document can cure
 NOT_CURABLE = {
     "presentation_period": "Documents are stale: no new document changes the shipment date.",
     "expiry": "The credit has expired for this presentation.",

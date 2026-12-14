@@ -59,7 +59,7 @@ def main(write=True):
         found = [f for f in r["findings"] if f["severity"] == "discrepancy"]
         tp, missed, extra = score(found, expected)
         rows.append((kind, cid, expected, missed, extra))
-        hard.update(tp=len(tp), fn=len(missed), fp=len(extra), cases=1, exact=int(not missed and not extra))  # all cases
+        hard.update(tp=len(tp), fn=len(missed), fp=len(extra), cases=1, exact=int(not missed and not extra))
         if kind == "hard":
             hard.update(hard_cases=1, right=int(not missed and not extra))
             continue
@@ -113,7 +113,7 @@ def main(write=True):
         k = per_rule[rule]
         lines.append(f"| `{rule}` | {k['tp'] + k['fn']} | {k['tp']} | {k['fn']} | {k['fp']} |")
     lines += ["", "## Cases", "", "| type | case | expected | missed | false alarms |", "|---|---|---|---|---|"]
-    fmt = lambda xs: ", ".join(f"{r} ({d})" for r, d in xs) or "–"  # noqa: E731
+    fmt = lambda xs: ", ".join(f"{r} ({d})" for r, d in xs) or "–"
     for kind, cid, expected, missed, extra in rows:
         lines.append(f"| {kind} | {cid} | {fmt(expected)} | {fmt(missed)} | {fmt(extra)} |")
     bad = [(cid, missed, extra) for kind, cid, _, missed, extra in rows if (missed or extra) and kind != "hard"]

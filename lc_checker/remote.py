@@ -84,21 +84,21 @@ def rpc_error(mid, code, message, http=200, **fields):
 async def handle(method, path, headers, body, cfg, fetch_json, base, extra_status=None, limit=None):
     """One HTTP request -> Reply. headers: lower-cased dict; body: str; base: e.g. https://lc-checker.example.com.
     limit: optional async (user ref or None) -> bool, the rate limiter; None for a refused token (count it per IP)."""
-    if (path == "/mcp" or path in METADATA_PATHS) and not configured(cfg):  # every MCP route, so nothing advertises it
+    if (path == "/mcp" or path in METADATA_PATHS) and not configured(cfg):
         return Reply(503, {"error": DISABLED}, outcome="not_configured")
     if path == AS_PATH:
         if not cfg.get("MCP_ISSUER"):
             return Reply(404, {"error": "no identity provider configured"}, outcome="not_configured")
         try:
             return Reply(200, await as_metadata(base, cfg, fetch_json), outcome="ok")
-        except Exception:  # IdP discovery down or malformed
+        except Exception:
             return Reply(502, {"error": "the identity provider's discovery document is unavailable"}, outcome="server_error",
                          reason="could not fetch the identity provider's discovery document")
     if path in METADATA_PATHS:
         return Reply(200, metadata(base, cfg), outcome="ok")
     if path != "/mcp":
         return Reply(404, {"error": "not found"}, outcome="not_found")
-    if method != "POST":  # no server-initiated SSE stream and no sessions to DELETE
+    if method != "POST":
         return Reply(405, {"error": "use POST"}, {"Allow": "POST"}, outcome="client_error")
     origin = headers.get("origin")
     if origin and origin.rstrip("/") != base:  # MCP spec: reject cross-site browser calls (DNS rebinding)
@@ -108,7 +108,6 @@ async def handle(method, path, headers, body, cfg, fetch_json, base, extra_statu
     try:
         role, user = await auth.authenticate(headers, cfg, fetch_json)
     except auth.AuthError as e:
-        # no token at all is the discovery handshake: never rate limited, so the client always sees WWW-Authenticate
         if limit and str(e) != "missing bearer token" and not await limit(None):
             return Reply(429, {"error": "too many requests"}, outcome="rate_limited", reason=str(e))
         return Reply(401, {"error": f"unauthorized: {e}"}, {"WWW-Authenticate": challenge + ', error="invalid_token"'},
@@ -126,7 +125,7 @@ async def handle(method, path, headers, body, cfg, fetch_json, base, extra_statu
         msg = loads(body)
     except (ValueError, RecursionError):
         return rpc_error(None, -32700, "parse error", 400, outcome="client_error", **who)
-    if isinstance(msg, dict) and msg.get("id") is None:  # notification or a client's response: nothing to send back
+    if isinstance(msg, dict) and msg.get("id") is None:
         return Reply(202, outcome="ok", rpc=msg.get("method"), **who)
 
     rpc = msg.get("method") if isinstance(msg, dict) else None
