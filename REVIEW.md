@@ -2,7 +2,7 @@
 
 If the PR links or contains a spec, answer for each numbered requirement: met / not met / could not see.
 
-Review the PR's diff, kit skill files in `.agents/skills/` included, and anything the diff can break outside it: callers, docs, and numbers quoted elsewhere. A kit base update (`KIT.md` moves a skill to a newer base version with no Variant reason, and the skill's text changes to match) is not a finding.
+Review the PR's diff and anything it can break outside it: callers, docs, and numbers quoted elsewhere. Upstream skill syncs in `.agents/skills/` and `skills-lock.json` from `JoanDuarte/jdstack` are not findings on their own.
 
 ## This repo
 

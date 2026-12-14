@@ -1,15 +1,23 @@
-## Intent
+## Why
 
-<!-- What is wanted and why. For a bug: the failing test, committed before the fix. For text, dependencies or a tidy-up: one line here and delete the rest. -->
+<!-- Goal and context for this change. -->
 
-## Spec
+## What changed
 
-<!-- Numbered requirements (R1, R2...), each with how it is checked. Say which proof a person will look at. For a big change: link changes/<topic>/spec.md. -->
+<!-- Concise summary of the concrete changes. -->
 
-## Plan
+## Scope
 
-<!-- Files that change, in what order, which test proves each requirement, the riskiest step, what was ruled out. -->
+<!-- What is included and what is intentionally out of scope. Drop if obvious. -->
 
-## Proof
+## Tradeoffs
 
-<!-- Command output, test names, screenshots or video that show each requirement met. -->
+<!-- Rejected alternatives a reviewer would otherwise ask about. Drop if none. -->
+
+## Blast Radius
+
+<!-- Callers, docs, eval numbers, or production surfaces (`wrangler.toml`, `worker/`, `deploy.yml`, `/mcp`) affected. Drop if none. -->
+
+## Verification
+
+<!-- Commands run, test output, eval diffs, or screenshots proving the change works. -->
