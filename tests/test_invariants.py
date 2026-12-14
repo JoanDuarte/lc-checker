@@ -16,6 +16,54 @@ BANNED_ATTRIBUTION = (
     (re.compile(r"\bponytail:", re.IGNORECASE),
      "drop internal 'ponytail:' markers from source and docs"),
 )
+FENCE_RE = re.compile(r"(?ms)^```.*?^```[ \t]*$")
+LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def _strip_fences(text):
+    return FENCE_RE.sub("", text)
+
+
+def _heading_slugs(text):
+    slugs, seen = set(), {}
+    for line in _strip_fences(text).splitlines():
+        if m := re.match(r"^#{1,6}\s+(.*)$", line):
+            raw = re.sub(r"`([^`]*)`", r"\1", m.group(1).strip())
+            slug = re.sub(r"[^\w\s-]", "", raw.lower()).strip()
+            slug = re.sub(r"\s+", "-", slug)
+            n = seen.get(slug, 0)
+            seen[slug] = n + 1
+            slugs.add(slug if n == 0 else f"{slug}-{n}")
+    return slugs
+
+
+def check_doc_links_and_placeholders(docs_by_rel, root=ROOT):
+    """Return errors for broken relative markdown links/anchors or leftover HTML comments."""
+    errors = []
+    slug_cache = {}
+    for rel, text in docs_by_rel.items():
+        clean = _strip_fences(text)
+        if rel == "README.md" or rel.startswith("docs/"):
+            for m in HTML_COMMENT_RE.finditer(clean):
+                snippet = " ".join(m.group(0).split())[:60]
+                errors.append(f"{rel}: remove leftover HTML comment {snippet!r}")
+        base_dir = (root / rel).parent
+        for m in LINK_RE.finditer(clean):
+            raw_target = m.group(1)
+            if raw_target.startswith(("http://", "https://", "mailto:")):
+                continue
+            path_part, _, frag = raw_target.partition("#")
+            target_path = (root / rel) if not path_part else (base_dir / path_part).resolve()
+            if not target_path.exists():
+                errors.append(f"{rel}: broken link target {raw_target!r} (missing {target_path})")
+                continue
+            if frag and target_path.suffix.lower() == ".md":
+                if target_path not in slug_cache:
+                    slug_cache[target_path] = _heading_slugs(target_path.read_text())
+                if frag not in slug_cache[target_path]:
+                    errors.append(f"{rel}: broken heading anchor {raw_target!r} in {target_path.relative_to(root)}")
+    return errors
 
 
 def check_framing_text(files_by_name):
@@ -54,6 +102,15 @@ class FramingInvariants(unittest.TestCase):
         for p in sorted((ROOT / "lc_checker").glob("*.py")):
             files[f"lc_checker/{p.name}"] = p.read_text()
         errors = check_framing_text(files)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+
+class DocLinkInvariants(unittest.TestCase):
+    def test_relative_markdown_links_anchors_and_no_placeholders(self):
+        docs = {rel: (ROOT / rel).read_text() for rel in ("README.md", "AGENTS.md", "REVIEW.md")}
+        for p in sorted((ROOT / "docs").glob("*.md")):
+            docs[f"docs/{p.name}"] = p.read_text()
+        errors = check_doc_links_and_placeholders(docs)
         self.assertEqual(errors, [], "\n".join(errors))
 
 
