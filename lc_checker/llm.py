@@ -10,7 +10,7 @@ import os
 import re
 
 from .parse import FIELD_LABELS, doc_kind, normalize_fields
-from .rules import Finding, REVIEW, name
+from .rules import Finding, REVIEW, doc_label
 
 MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
 KINDS = ("commercial_invoice", "bill_of_lading", "certificate_of_quality", "certificate_of_weight",
@@ -135,15 +135,15 @@ def extract(text=None, pdf_bytes=None):
 
 def compare_descriptions(lc, docs):
     """UCP 600 Art. 14(e): non-invoice documents may describe goods in general terms, but must not conflict."""
-    others = {name(d["kind"]): d["description"] for d in docs
-              if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")}
+    others = [(doc_label(d, docs), d["description"]) for d in docs
+              if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")]
     if not others:
         return []
     prompt = (
         "A documentary credit (field 45A) describes the goods as:\n" + lc["goods"] +
         "\n\nUnder UCP 600 Art. 14(e) these other documents may use general terms but must not conflict "
         "(different commodity, grade, origin, packing). List only real conflicts, not mere generality.\n" +
-        "\n".join(f"{k}: {v}" for k, v in others.items())
+        "\n".join(f"{k}: {v}" for k, v in others)
     )
     out = _ask([prompt], "conflicts")
     return [Finding("description_conflict", REVIEW, c["document"], "UCP 600 Art. 14(e) (AI review)", c["reason"], c["fix"])
