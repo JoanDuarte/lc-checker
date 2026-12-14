@@ -70,7 +70,8 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     shipped, planned = bl.get("on_board_date"), cover.get("presentation_date")
     last_day = min(shipped + timedelta(days=lc["presentation_days"]), lc["expiry_date"]) if shipped else lc["expiry_date"]
     deadline_days = (last_day - planned).days if planned else None
-    payable = inv.get("amount") or lc["amount"]
+    inv_amount = inv.get("amount")
+    payable = inv_amount if inv_amount and inv_amount > 0 else lc["amount"]
     per_day = payable * c["cost_of_funds"] / 360
 
     bad = [f for f in findings if f["severity"] == DISCREPANCY]

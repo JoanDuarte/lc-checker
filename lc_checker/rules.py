@@ -185,6 +185,10 @@ def amount(lc, docs):
     inv = by_kind(docs).get("commercial_invoice")
     if not inv or inv.get("amount") is None:
         return [Finding("amount", NOT_CHECKED, "Commercial invoice", "UCP 600 Art. 18(b)", "No amount claimed found on the invoice.")]
+    if inv["amount"] <= 0:
+        return [Finding("amount", DISCREPANCY, "Commercial invoice", "UCP 600 Art. 18(b)",
+                        f"Amount claimed {money(inv['amount'], lc['currency'])} is not a positive drawing amount.",
+                        "Re-issue the invoice with a positive amount payable within the credit limit.")]
     cap = lc["amount"] * (1 + lc["tolerance"][0])
     if inv["amount"] > cap + 0.005:
         return [Finding("amount", DISCREPANCY, "Commercial invoice", "UCP 600 Art. 18(b), 30(a); 32B/39A",
