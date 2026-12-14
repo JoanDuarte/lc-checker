@@ -117,12 +117,27 @@ def main(write=True):
     for kind, cid, expected, missed, extra in rows:
         lines.append(f"| {kind} | {cid} | {fmt(expected)} | {fmt(missed)} | {fmt(extra)} |")
     bad = [(cid, missed, extra) for kind, cid, _, missed, extra in rows if (missed or extra) and kind != "hard"]
+    markdown = "\n".join(lines) + "\n"
     if write:
-        (ROOT / "eval" / "results.md").write_text("\n".join(lines) + "\n")
+        (ROOT / "eval" / "results.md").write_text(markdown)
         print("\n".join(lines[6:16]))
         for cid, missed, extra in bad:
             print(f"  {cid}: missed {missed} extra {extra}")
-    return {"precision": p, "recall": rc, "cases": totals["cases"], "failures": bad}
+    return {
+        "precision": p,
+        "recall": rc,
+        "cases": totals["cases"],
+        "failures": bad,
+        "all": {
+            "exact": hard["exact"],
+            "cases": hard["cases"],
+            "traps_exact": totals["trap_exact"],
+            "traps_cases": totals["trap_cases"],
+            "precision": pa,
+            "recall": ra,
+        },
+        "markdown": markdown,
+    }
 
 
 if __name__ == "__main__":
