@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number
+from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number, port_matches
 
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
 DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
@@ -424,8 +424,9 @@ def parse_contract(text):
             c[k.replace(" ", "_")] = kv[k]
     if "quantity" in kv:
         m = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", kv["quantity"].upper())
-        if m:
-            c["quantity"], c["quantity_unit"], c["quantity_tol"] = float(m.group(1).replace(",", "")), m.group(2), float(m.group(3)) / 100
+        q = parse_number(m.group(1)) if m else None
+        if m and q is not None:
+            c["quantity"], c["quantity_unit"], c["quantity_tol"] = q, m.group(2), float(m.group(3)) / 100
     if "laycan" in kv:
         dates = re.findall(r"\d{4}-\d{2}-\d{2}", kv["laycan"])
         if len(dates) == 2:
@@ -433,16 +434,14 @@ def parse_contract(text):
     if "provisional price" in kv:
         c["price"] = parse_number(kv["provisional price"])
     if "provisional payment" in kv:
-        c["provisional_pct"] = parse_number(kv["provisional payment"]) / 100
+        pct = parse_number(kv["provisional payment"])
+        if pct is not None:
+            c["provisional_pct"] = pct / 100
     return c
 
 
 def swift_amount(ccy, x):
     return f"{ccy}{x:.2f}".replace(".", ",")
-
-
-def port_key(s):
-    return flat(s).replace("PORT OF ", "").replace(",", " ").split()[0] if s and s.split() else ""
 
 
 def against_contract(lc, c):
@@ -452,7 +451,7 @@ def against_contract(lc, c):
                         f"Credit: {lc['incoterm']}; contract: {c['raw']['incoterm']}.", "Documents, insurance and freight obligations follow the Incoterm.",
                         f"45A: AMEND DELIVERY TERMS TO {c['raw']['incoterm'].upper()}."))
     for k, field in (("port_of_loading", "44E"), ("port_of_discharge", "44F")):
-        if c.get(k) and lc[k] and port_key(c[k]) not in flat(lc[k]):
+        if c.get(k) and lc[k] and not port_matches(c[k], lc[k]):
             out.append(Risk("D2 contract-ports", AMEND, field, f"{field} differs from the contract",
                             f"Credit: {lc[k]}; contract: {c[k]}.", "The B/L will show the contract port and be discrepant.",
                             f"{field}: {c[k].upper()}."))

@@ -101,6 +101,31 @@ class Rules(unittest.TestCase):
         r = tweak("02_bill_of_lading.txt", "Shipped on board date: 2026-10-22", "Shipped on board date: 2026-11-02")
         self.assertFlags(r, "latest_shipment")
 
+    def test_ports_reject_shared_first_word_or_prefix(self):
+        lc, docs = corrected()
+        mismatches = [
+            ("PORT SAID, EGYPT", "Port of Rotterdam, Netherlands"),
+            ("PORT OF SAN ANTONIO, CHILE", "Santos, Brazil"),
+            ("PORT OF NEW ORLEANS, USA", "Newcastle, Australia"),
+            ("PORT OF BAR, MONTENEGRO", "Barcelona, Spain"),
+        ]
+        for credit_port, doc_port in mismatches:
+            with self.subTest(credit_port=credit_port, doc_port=doc_port):
+                lc_mod = lc.replace("PORT OF DURBAN, SOUTH AFRICA", credit_port)
+                docs_mod = {k: v.replace("Durban, South Africa", doc_port) for k, v in docs.items()}
+                self.assertFlags(run(lc_mod, docs_mod), "ports")
+        matches = [
+            ("PORT SAID, EGYPT", "Port Said, Egypt"),
+            ("PORT OF SAN ANTONIO, CHILE", "San Antonio, Chile"),
+            ("PORT OF NEW ORLEANS, USA", "New Orleans, LA, USA"),
+            ("SHANGHAI PORT, CHINA", "Shanghai, China"),
+        ]
+        for credit_port, doc_port in matches:
+            with self.subTest(match=credit_port, doc_port=doc_port):
+                lc_mod = lc.replace("PORT OF DURBAN, SOUTH AFRICA", credit_port)
+                docs_mod = {k: v.replace("Durban, South Africa", doc_port) for k, v in docs.items()}
+                self.assertNotIn("ports", [x for x, _ in discrepancies(run(lc_mod, docs_mod))])
+
     def test_amount_over_tolerance(self):
         r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.01")
         self.assertFlags(r, "amount")
@@ -108,6 +133,13 @@ class Rules(unittest.TestCase):
     def test_amount_at_tolerance_edge_is_ok(self):
         r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.00")
         self.assertNotIn("amount", [x for x, _ in discrepancies(r)])
+
+    def test_negative_and_zero_invoice_amounts_are_discrepant(self):
+        for bad in ("USD -999,999.00", "USD 0.00"):
+            r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", f"Amount payable: {bad}")
+            self.assertFlags(r, "amount")
+            self.assertGreater(r["cost"]["payable"], 0)
+            self.assertGreater(r["cost"]["as_is"]["total"], 0)
 
     def test_quantity_out_of_tolerance(self):
         r = tweak("01_commercial_invoice.txt", "Quantity (WMT): 124.650", "Quantity (WMT): 140.000")
@@ -128,6 +160,31 @@ class Rules(unittest.TestCase):
         lc, docs = corrected()
         del docs["05_packing_list.txt"]
         self.assertFlags(run(lc, docs), "required_document")
+
+    def test_duplicate_documents_of_same_kind_are_all_checked(self):
+        lc, docs = corrected()
+        bad_inv = docs["01_commercial_invoice.txt"].replace("281,830.68", "999,999.00").replace(
+            "HIGH GRADE LEAD/SILVER ORE", "SCRAP IRON"
+        )
+        r = run(lc, {**docs, "99_second_invoice.txt": bad_inv})
+        self.assertEqual(r["verdict"], "DISCREPANT")
+        self.assertFlags(r, "amount")
+        self.assertFlags(r, "invoice_description")
+
+        split_inv = docs["01_commercial_invoice.txt"].replace("281,830.68", "100,000.00")
+        r_sum = run(lc, {**docs, "99_second_invoice.txt": split_inv})
+        self.assertFlags(r_sum, "amount")
+
+        bad_bl = docs["02_bill_of_lading.txt"].replace("Shipped on board date: 2026-10-22", "Shipped on board date: 2026-11-05").replace(
+            "Clean on board.", "2 bags torn on loading."
+        )
+        r_bl = run(lc, {**docs, "99_second_bl.txt": bad_bl})
+        self.assertFlags(r_bl, "latest_shipment")
+        self.assertFlags(r_bl, "bl_clean")
+
+        bad_weight_inv = docs["01_commercial_invoice.txt"].replace("124.650", "130.000")
+        r_wt = run(lc, {**docs, "99_second_invoice.txt": bad_weight_inv})
+        self.assertFlags(r_wt, "consistency")
 
     def test_insurance_not_endorsed(self):
         r = tweak("06_insurance_certificate.txt", "Endorsement: Endorsed in blank by the assured", "Endorsement: none")

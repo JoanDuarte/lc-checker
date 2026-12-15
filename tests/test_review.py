@@ -131,6 +131,11 @@ class SingleChecks(unittest.TestCase):
         r = review(FINAL, contract)
         self.assertIn("D1", ids(r))
         self.assertIn("D2", ids(r))
+        for contract_port, credit_port in [("Port Said, Egypt", "PORT OF ROTTERDAM, NETHERLANDS"),
+                                           ("San Antonio, Chile", "PORT OF SANTOS, BRAZIL")]:
+            c2 = CONTRACT.replace("Durban, South Africa", contract_port)
+            lc2 = FINAL.replace("PORT OF DURBAN, SOUTH AFRICA", credit_port)
+            self.assertIn("D2", ids(review(lc2, c2)))
 
     def test_contract_quantity(self):
         self.assertIn("D3", ids(review(FINAL, CONTRACT.replace("+/- 10 PCT", "+/- 5 PCT"))))

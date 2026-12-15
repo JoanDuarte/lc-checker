@@ -65,12 +65,14 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     c = {**DEFAULT_COSTS, **(costs or {})}
     if fee_from_credit:
         c["discrepancy_fee"] = fee_from_credit
-    kinds = {d["kind"]: d for d in docs}
-    bl, inv, cover = kinds.get("bill_of_lading", {}), kinds.get("commercial_invoice", {}), kinds.get("cover_letter", {})
+    bl = next((d for d in docs if d.get("kind") == "bill_of_lading" and d.get("on_board_date")), {})
+    cover = next((d for d in docs if d.get("kind") == "cover_letter" and d.get("presentation_date")), {})
     shipped, planned = bl.get("on_board_date"), cover.get("presentation_date")
-    last_day = min(shipped + timedelta(days=lc["presentation_days"]), lc["expiry_date"]) if shipped else lc["expiry_date"]
+    last_day = (lc["expiry_date"] if (lc["expiry_date"] - shipped).days <= lc["presentation_days"]
+                else shipped + timedelta(days=lc["presentation_days"])) if shipped else lc["expiry_date"]
     deadline_days = (last_day - planned).days if planned else None
-    payable = inv.get("amount") or lc["amount"]
+    inv_amounts = [d["amount"] for d in docs if d.get("kind") == "commercial_invoice" and (d.get("amount") or 0) > 0]
+    payable = sum(inv_amounts) if inv_amounts else lc["amount"]
     per_day = payable * c["cost_of_funds"] / 360
 
     bad = [f for f in findings if f["severity"] == DISCREPANCY]

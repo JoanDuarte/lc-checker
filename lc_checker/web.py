@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import obs, remote
-from .api import handle, loads, sample
+from .api import content_length, handle, loads, sample
 
 STATIC = Path(__file__).resolve().parent / "static"
 MAX_BODY = 20 * 1024 * 1024
@@ -69,18 +69,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
-        if size > (remote.MAX_BODY if self.path == "/mcp" else MAX_BODY):
+        path = self.path.split("?")[0]
+        try:
+            size = content_length(self.headers.get("Content-Length"))
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        if size > (remote.MAX_BODY if path == "/mcp" else MAX_BODY):
             return self.send(413, {"error": "upload too large"})
         body = self.rfile.read(size).decode(errors="replace")
-        if self.path == "/mcp":
+        if path == "/mcp":
             return self.mcp(body)
         try:
-            out = handle(self.path, loads(body))
+            out = handle(path, loads(body))
             self.fields = {"verdict": out.get("verdict"), "findings": (out.get("counts") or {}).get("discrepancy")}
             return self.send(200, out)
         except KeyError as e:
-            if e.args == (self.path,):
+            if e.args == (path,):
                 return self.send(404, {"error": "not found"})
             return self.send(400, {"error": f"missing field {e}"})
         except Exception as e:

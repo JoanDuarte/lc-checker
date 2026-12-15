@@ -49,5 +49,5 @@ Preconditions:
 
 ## Gotchas
 
-- `python3 -m lc_checker.web` checks `self.path == "/mcp"` before `/api/*`; a query string on `/mcp` is only stripped on `do_GET`, while `do_POST` matches exact `/mcp`. Always POST to `/mcp` with no query string.
+- `python3 -m lc_checker.web` strips query strings in both `do_GET` and `do_POST`, so `POST /mcp?x=1` fails closed with HTTP `503` just like `POST /mcp`.
 - Never pass `MCP_ISSUER` or `MCP_AUDIENCE` pointing to an external IdP during offline verification; use `tests/test_remote.py` or `scripts/dev_idp.py` when testing authenticated OAuth flows locally.

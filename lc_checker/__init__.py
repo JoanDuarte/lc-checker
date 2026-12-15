@@ -32,6 +32,7 @@ def read_documents(files, use_llm):
 def findings_for(lc, docs, use_llm):
     findings = run_rules(lc, docs)
     if use_llm:
+        findings += llm.check_provenance(docs)
         findings += llm.compare_descriptions(lc, docs)
     findings.sort(key=lambda f: ORDER[f.severity])
     return findings

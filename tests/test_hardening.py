@@ -4,12 +4,16 @@ import contextlib
 import io
 import json
 import re
+import socket
 import subprocess
 import sys
+import threading
 import time
 import types
 import unittest
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from lc_checker.api import handle, loads, sample
 from lc_checker.parse import mt700_tags
@@ -156,6 +160,31 @@ class WorkerEntry(unittest.TestCase):
         self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS})).body["verdict"], "DISCREPANT")
 
+    def test_malformed_inputs_never_return_500(self):
+        big_weight = [dict(d, content=d["content"].replace("124,800", "9" * 308)) for d in DOCS]
+        r_wt = self.post(json.dumps({"lc": LC, "docs": big_weight}))
+        self.assertEqual(r_wt.status, 200)
+        json.dumps(r_wt.body, allow_nan=False)
+
+        r_days = self.post(json.dumps({"lc": LC.replace("21 DAYS", "9999999999 DAYS"), "docs": DOCS}))
+        self.assertEqual(r_days.status, 400)
+        self.assertIn("48", r_days.body["error"])
+
+        far_bl = [dict(d, content=d["content"].replace("Shipped on board date: 2026-10-22", "Shipped on board date: 9999-12-30")) for d in DOCS]
+        self.assertEqual(self.post(json.dumps({"lc": LC, "docs": far_bl})).status, 200)
+
+        for cl in ("abc", "-1"):
+            self.assertEqual(self.post(json.dumps({"lc": LC, "docs": DOCS}), length=cl).status, 400)
+            self.assertEqual(self.post("{}", path="/mcp", length=cl).status, 400)
+
+        no_32b = "\n".join(l for l in LC.splitlines() if not l.startswith(":32B:"))
+        r_32b = self.post(json.dumps({"lc": no_32b, "docs": DOCS, "amendments": [S["amendments"][2]["content"]]}))
+        self.assertEqual(r_32b.status, 400)
+        self.assertIn("32B", r_32b.body["error"])
+
+        r_rev = self.post(json.dumps({"draft": S["draft"]["content"], "contract": "Provisional payment: none\n"}), path="/api/review")
+        self.assertEqual(r_rev.status, 200)
+
     def test_mcp_route_and_metrics(self):
         points = []
         env = types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=points.append))
@@ -175,6 +204,42 @@ class WorkerEntry(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             r = self.post(json.dumps({"lc": LC, "docs": DOCS}), env=types.SimpleNamespace(METRICS=types.SimpleNamespace(writeDataPoint=broken)))
         self.assertEqual(r.status, 200)
+
+
+class WebPostHardening(unittest.TestCase):
+    def test_negative_or_invalid_content_length_and_mcp_query_string(self):
+        from lc_checker import remote
+        from lc_checker.web import Handler
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        srv.daemon_threads = False
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
+        port = srv.server_address[1]
+
+        def send(raw):
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as sock:
+                sock.sendall(raw)
+                sock.shutdown(socket.SHUT_WR)
+                out = b""
+                while chunk := sock.recv(4096):
+                    out += chunk
+            head, _, body = out.partition(b"\r\n\r\n")
+            return int(head.decode().split()[1]), json.loads(body.decode())
+
+        with mock.patch.dict("os.environ", {}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            code, body = send(b"POST /mcp?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{}")
+            self.assertEqual((code, body["error"]), (503, remote.DISABLED))
+
+            code, _ = send(f"POST /mcp?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: {remote.MAX_BODY + 1}\r\n\r\n".encode())
+            self.assertEqual(code, 413)
+
+            for bad_cl in (b"-1", b"abc"):
+                code, body = send(b"POST /api/check HTTP/1.1\r\nHost: localhost\r\nContent-Length: " + bad_cl + b"\r\n\r\n" + b"{}" * 64)
+                self.assertEqual((code, body["error"]), (400, "invalid Content-Length"))
+
+            req = json.dumps({"lc": LC, "docs": DOCS}).encode()
+            code, body = send(f"POST /api/check?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: {len(req)}\r\n\r\n".encode() + req)
+            self.assertEqual((code, body["verdict"]), (200, "DISCREPANT"))
 
 
 class McpGarbage(unittest.TestCase):

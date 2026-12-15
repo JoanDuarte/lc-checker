@@ -14,7 +14,7 @@ import traceback
 from workers import Response, WorkerEntrypoint
 
 from lc_checker import obs, remote
-from lc_checker.api import handle, loads
+from lc_checker.api import content_length, handle, loads
 
 MAX_BODY = 2 * 1024 * 1024
 HEADERS = {
@@ -78,7 +78,11 @@ def record(env, rec):
 
 async def api(request, path, rid):
     """The public demo routes, unchanged: (Response, log fields)."""
-    if int(request.headers.get("Content-Length") or 0) > MAX_BODY:
+    try:
+        size = content_length(request.headers.get("Content-Length") or request.headers.get("content-length"))
+    except ValueError as e:
+        return reply({"error": str(e)}, 400, rid), {}
+    if size > MAX_BODY:
         return reply({"error": "upload too large (2 MB max)"}, 413, rid), {}
     text = await request.text()
     if len(text.encode()) > MAX_BODY:
@@ -119,7 +123,11 @@ class Default(WorkerEntrypoint):
 
     async def mcp(self, request, path, headers, base, rid):
         cfg = {k: v for k in CONFIG if isinstance(v := getattr(self.env, k, None), str) and v}
-        if int(headers.get("content-length") or 0) > MAX_BODY:
+        try:
+            size = content_length(headers.get("content-length") or request.headers.get("Content-Length"))
+        except ValueError as e:
+            return reply({"error": str(e)}, 400, rid), {}
+        if size > MAX_BODY:
             return reply({"error": "request too large (2 MB max)"}, 413, rid), {}
         body = await request.text() if request.method == "POST" else ""
         extra = {"bindings": {"rate_limit": getattr(self.env, "API_LIMITER", None) is not None,

@@ -5,9 +5,10 @@ ACCEPTED. Rejected ones are ignored. Pending ones are kept aside: the report
 shows what accepting them would change, because presenting documents that
 comply only with the amended credit counts as acceptance (Art. 10(c)).
 """
+import math
 import re
 
-from .parse import mt700_tags, parse_swift_amount, split_items
+from .parse import mt700_tags, parse_mt700, parse_swift_amount, split_items
 
 ACCEPTED, REJECTED, PENDING = "accepted", "rejected", "pending"
 
@@ -77,8 +78,8 @@ def render_tags(tags):
 
 
 def apply_one(tags, a):
-    """Apply one parsed MT707 to an MT700 tag dict (in place). Returns list of change strings."""
-    t, changes = a["tags"], []
+    """Apply one parsed MT707 to an MT700 tag dict (in place). Returns (changes, warnings)."""
+    t, changes, warns = a["tags"], [], []
     if "31E" in t:
         old = tags.get("31D", "")
         place = " ".join(old.split()[1:])
@@ -86,9 +87,21 @@ def apply_one(tags, a):
         changes.append(f"31D expiry {old.split()[0] if old else '?'} → {t['31E'].strip()}")
     for inc, sign in (("32B", 1), ("33B", -1)):
         if inc in t:
+            if "32B" not in tags:
+                raise ValueError("not a readable MT700: missing field(s) 32B")
             ccy, old = parse_swift_amount(tags["32B"])
             dccy, delta = parse_swift_amount(t[inc])
+            if dccy != ccy:
+                msg = f"{inc} currency {dccy} does not match credit currency {ccy}; amount not changed."
+                changes.append(msg)
+                warns.append(msg)
+                continue
             new = old + sign * delta
+            if not math.isfinite(new) or new <= 0:
+                msg = f"{inc} amount change ({'+' if sign > 0 else '-'}{dccy} {delta:,.2f}) would leave an invalid credit amount ({ccy} {new:,.2f}); amount not changed."
+                changes.append(msg)
+                warns.append(msg)
+                continue
             tags["32B"] = swift_amount(ccy, new)
             changes.append(f"32B amount {ccy} {old:,.2f} → {ccy} {new:,.2f} ({'+' if sign > 0 else '-'}{delta:,.2f})")
     for f707, f700 in REPLACE.items():
@@ -103,11 +116,12 @@ def apply_one(tags, a):
             tags[f700] = new
             changes.append(f"{f700} " + ", ".join(f"{c.lower()} \"{flat(v)[:80]}\"" for c, v in ops))
             changes += [f"{f700}: {n}" for n in notes]
-    return changes
+    return changes, warns
 
 
 def apply_amendments(lc_text, mt707_texts):
     """MT700 text + MT707 texts -> credit in force, the credit if pending ones are accepted, and a log."""
+    parse_mt700(lc_text)
     base = mt700_tags(lc_text)
     amendments = sorted((parse_mt707(x) for x in mt707_texts), key=lambda a: a["number"] or 0)
     in_force, with_pending = dict(base), dict(base)
@@ -128,12 +142,16 @@ def apply_amendments(lc_text, mt707_texts):
             a["status"] = REJECTED
         if re.search(r"DEEMED (TO BE )?ACCEPTED|UNLESS REJECTED", flat(a["raw"])):
             warnings.append(f"Amendment {n} says it is deemed accepted unless rejected: that provision is disregarded (UCP 600 Art. 10(f)).")
-        changes = apply_one(dict(with_pending), a)
+        changes, extra_warns = apply_one(dict(with_pending), a)
         if a["status"] == ACCEPTED:
-            apply_one(in_force, a)
-            apply_one(with_pending, a)
+            _, w1 = apply_one(in_force, a)
+            _, w2 = apply_one(with_pending, a)
+            extra_warns += [w for w in w1 + w2 if w not in extra_warns]
         elif a["status"] == PENDING:
-            apply_one(with_pending, a)
+            _, w2 = apply_one(with_pending, a)
+            extra_warns += [w for w in w2 if w not in extra_warns]
+        for w in extra_warns:
+            warnings.append(f"Amendment {n}: {w}")
         log.append({"number": n, "date": a["date"], "status": a["status"], "changes": changes})
     return {
         "in_force": render_tags(in_force),
