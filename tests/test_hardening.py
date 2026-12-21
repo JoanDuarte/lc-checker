@@ -32,6 +32,10 @@ def check(lc=LC, docs=DOCS, **kw):
     return handle("/api/check", {"lc": lc, "docs": docs, **kw}, use_llm=False)
 
 
+def mt707(body, status="ACCEPTED"):
+    return f"BENEFICIARY RESPONSE: {status}\n:20:LC-SAMPLE-260914\n:26E:1\n{body}\n"
+
+
 class Hardening(unittest.TestCase):
     def test_impossible_document_date_is_a_discrepancy_not_a_crash(self):
         for bad in ("2026-02-31", "31 Feb 2026", "0000-01-01", "12 Okt 2026"):
@@ -72,11 +76,31 @@ class Hardening(unittest.TestCase):
         hit = [f["severity"] for f in check(lc=tag(LC, "44C", ""))["findings"] if f["rule"] == "latest_shipment"]
         self.assertEqual(hit, ["not_checked"])
 
-    def test_blank_latest_shipment_in_an_amendment_keeps_the_credit_date(self):
-        mt707 = "BENEFICIARY RESPONSE: ACCEPTED\n:20:LC-SAMPLE-260914\n:26E:1\n"
-        blank, absent = check(amendments=[mt707 + ":44C:\n"]), check(amendments=[mt707])
-        self.assertEqual(blank["lc"]["latest_shipment"], "2026-10-31")
-        self.assertEqual(blank, absent)
+    def test_blank_date_in_an_amendment_is_rejected_by_name(self):
+        for t in ("31E", "44C"):
+            for value in ("", "   ", "\n:72Z:NO OTHER CHANGE", "\n-}"):
+                for status in ("ACCEPTED", "PENDING", "REJECTED"):
+                    with self.subTest(tag=t, value=value, status=status):
+                        with self.assertRaisesRegex(ValueError, rf"not a readable MT707: blank date in field\(s\) {t}$"):
+                            check(amendments=[mt707(f":{t}:{value}", status)])
+
+    def test_amendment_changes_only_the_dates_it_states(self):
+        for body, expiry, shipment in ((":72Z:NO DATES", "2026-11-30", "2026-10-31"), (":31E:261215", "2026-12-15", "2026-10-31"),
+                                       (":44C:261115", "2026-11-30", "2026-11-15"), (":44C:\n261115", "2026-11-30", "2026-11-15")):
+            with self.subTest(body=body):
+                lc = check(amendments=[mt707(body)])["lc"]
+                self.assertEqual((lc["expiry_date"], lc["latest_shipment"]), (expiry, shipment))
+
+    def test_cli_reports_a_blank_amendment_date_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "mt707.txt"
+            for t in ("31E", "44C"):
+                with self.subTest(tag=t):
+                    path.write_text(mt707(f":{t}:"))
+                    r = subprocess.run([sys.executable, "-m", "lc_checker", "--no-llm", "examples/lead-silver-ore", "--amend", str(path)],
+                                       cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr),
+                                     (2, "", f"lc-checker: error: not a readable MT707: blank date in field(s) {t}\n"))
 
     def test_cli_reports_an_unreadable_credit_without_a_traceback(self):
         with tempfile.TemporaryDirectory() as d:
