@@ -27,11 +27,8 @@ def parse_swift_amount(s):
     return m.group(1), amount
 
 
-DATE_TAGS = ("31C", "31D", "44C")
-
-
 def mt700_tags(text):
-    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values. A blank date tag counts as absent."""
+    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values."""
     tags, cur = {}, None
     for line in text.splitlines():
         m = re.match(r"^:(\d{2}[A-Z]?):(.*)$", line.strip())
@@ -40,8 +37,7 @@ def mt700_tags(text):
             tags[cur] = [m.group(2).strip()]
         elif cur and line.strip():
             tags[cur].append(line.strip())
-    values = {tag: "\n".join(lines) for tag, lines in tags.items()}
-    return {tag: value for tag, value in values.items() if value or tag not in DATE_TAGS}
+    return {tag: "\n".join(lines) for tag, lines in tags.items()}
 
 
 def split_items(block):
@@ -99,7 +95,8 @@ PARSED_TAGS = ("20", "31C", "31D", "32B", "39A", "43P", "43T", "44C", "44E", "44
 
 
 def parse_mt700(text):
-    t = mt700_tags(text)
+    """MT700 text -> credit fields. A blank date tag counts as absent."""
+    t = {tag: value for tag, value in mt700_tags(text).items() if value or tag not in ("31C", "31D", "44C")}
     missing = [tag for tag in ("20", "31D", "32B", "45A", "46A") if tag not in t]
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
