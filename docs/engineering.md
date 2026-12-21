@@ -15,7 +15,9 @@ Evaluation, security, setup, architecture, and observability behind the [README]
 
 It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an insurance cover note and an unsigned invoice through. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
 
-The optional AI path read 81 of 81 fields correctly from text-layer PDFs (all verified against the page) and raised one false alarm on scans ([ai-extraction.md](ai-extraction.md)).
+CI holds a floor under all cases, hard ones included: precision 61/62 and recall 61/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
+
+The optional AI path read every field the sample documents have correctly in two recorded runs, and each run raised one false alarm ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
 
 ## Security
 
@@ -60,6 +62,8 @@ The three tools (`review_lc_draft`, `apply_amendments`, `check_presentation`) ru
 ```sh
 claude mcp add lc-checker -- python3 -m lc_checker.mcp
 ```
+
+`check_presentation` returns at most `REVIEW`, because the calling AI types the text. The cost: genuine text files sent over MCP are never `COMPLIANT` either. Use the CLI or the web app for those. `review_lc_draft` can still return `ACCEPTABLE`.
 
 Remote `/mcp` uses OAuth 2.1 with the company IdP (`LcChecker.Read` / `LcChecker.Admin` roles; Microsoft Entra ID guide and local `scripts/dev_idp.py` setup in [mcp-auth.md](mcp-auth.md#testing-without-an-idp)). The public demo leaves OIDC unconfigured so `/mcp` returns `503` until Entra registration is complete.
 
@@ -115,5 +119,6 @@ Every request emits one JSON log line (`lc_checker/obs.py`) and, on Cloudflare, 
 - **MT700 and MT707 only.** No ISP98, URR 725, eUCP, or LOI checks.
 - **20 presentation rules, not all of UCP 600.** Signatures, non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
 - **Keyword clause matching.** Clean B/Ls and soft clauses rely on wording patterns; unusual drafting can slip through.
+- **AI readings.** Hidden text, AI-typed plain text and exit codes have their own limits: [ai-extraction.md](ai-extraction.md#limits).
 - **Default cost assumptions.** Fees come from 47A when present; courier, cost of funds, and waiver days are defaults to replace with your bank's.
 - **Synthetic samples.** Built to exercise rules, not taken from real trades.
