@@ -36,7 +36,7 @@ On Cloudflare, set these with `npx wrangler secret put <NAME>`. In Docker, pass 
 2. **Assign users:** Enterprise applications → "lc-checker MCP" → Properties → **Assignment required = Yes**, then assign users/groups to Read or Admin.
 3. **Register the Claude client** (Entra has no dynamic client registration):
    - Create app registration "lc-checker Claude connector", add Web redirect URI `https://claude.ai/api/mcp/auth_callback`, and create a client secret.
-   - Under API permissions, add `lc-checker MCP / mcp.access` and grant admin consent.
+   - Under API permissions, add `lc-checker MCP / mcp.access` and Microsoft Graph / `offline_access`, then grant admin consent.
 4. **Configure the server:** set `MCP_ISSUER`, `MCP_AUDIENCE`, and `MCP_SCOPES`.
 5. **Connect Claude:** Settings → Connectors → Add custom connector (`https://<your-worker>/mcp`) with the client ID and secret under **Advanced settings**. For Claude Code, add `http://localhost:8765/callback` as a redirect URI and run `claude mcp add --transport http lc-checker https://<your-worker>/mcp --client-id <id> --client-secret --callback-port 8765`.
 
@@ -56,11 +56,13 @@ On 2026-12-21, with a real Entra ID Free tenant (one user, no custom domain), th
 These calls came from a script using browser sign-in with PKCE. Claude Code 2.1.354 also signed in through the browser, connected, and listed the tools.
 
 - **`resource` parameter:** Claude Code sends `resource=<server>/mcp`. Entra accepts it when that exact URL is an Application ID URI of the API app, even if the scope uses `api://lc-checker`. An unregistered URL or an added trailing slash gives `AADSTS9010010`. With v2 tokens set, Graph accepted `http://localhost:8700/mcp` and unverified `https://` hosts, including a `workers.dev` name, as Application ID URIs. Sign-in was run only with the localhost one. A tenant with a stricter URI policy may refuse them.
-- **Metadata shim:** Claude Code signs in through it. Pointed straight at Entra's metadata, this version also opened the sign-in page, so it does not enforce the missing PKCE field. The shim stays for clients that follow the spec.
+- **Metadata shim:** Claude Code signs in through it. Pointed straight at Entra's metadata, this version also built a normal PKCE sign-in URL instead of refusing; that sign-in was not completed. The shim stays for clients that follow the spec.
 - **Refresh tokens:** clients ask for `offline_access` only if the metadata lists it. The shim used to drop it and now passes it on when the IdP publishes it. Claude Code then requests it; its token refresh was not run.
 - **Assignment required:** after it was turned on, Entra kept refreshing the token of a user with no role for the 105 seconds watched. The server's 403 is what kept that user out.
 
-**Not tested:** the claude.ai connector, a public HTTPS host or the Cloudflare Worker with Entra, a tool call made by Claude inside Claude Code, group assignment, a new sign-in by an unassigned user, and the admin center screens.
+Consent was given by the user on the sign-in page, for that user only.
+
+**Not tested:** the claude.ai connector, tenant-wide admin consent, a public HTTPS host or the Cloudflare Worker with Entra, a tool call made by Claude inside Claude Code, group assignment, a new sign-in by an unassigned user, and the admin center screens.
 
 ## Testing without an IdP
 
