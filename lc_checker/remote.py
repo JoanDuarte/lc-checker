@@ -54,7 +54,10 @@ async def as_metadata(base, cfg, fetch_json):
            "code_challenge_methods_supported": idp.get("code_challenge_methods_supported") or ["S256"],
            "token_endpoint_auth_methods_supported": idp.get("token_endpoint_auth_methods_supported") or ["client_secret_post", "none"]}
     if cfg.get("MCP_SCOPES"):
-        doc["scopes_supported"] = cfg["MCP_SCOPES"].split()
+        scopes = cfg["MCP_SCOPES"].split()
+        if "offline_access" in (idp.get("scopes_supported") or []) and "offline_access" not in scopes:
+            scopes.append("offline_access")  # clients ask for a refresh token only if they see this scope here
+        doc["scopes_supported"] = scopes
     return doc
 
 
