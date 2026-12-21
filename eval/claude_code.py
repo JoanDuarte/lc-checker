@@ -17,11 +17,12 @@ import time
 from datetime import date
 from pathlib import Path
 from statistics import median
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "eval")]
 
-from lc_checker import llm  # noqa: E402
+from lc_checker import check, llm  # noqa: E402
 from lc_checker.parse import normalize_fields, parse_document  # noqa: E402
 from run_pdf import SETS, SKIP, TXT, same  # noqa: E402
 
@@ -126,7 +127,7 @@ def cost(r):
 
 
 def score(r):
-    """(fields read right, fields on the document) for a sample PDF, None for any other file.
+    """For a sample PDF: (fields read right, fields on the document, {field not on the document: value returned}). None for any other file.
 
     Scores the model's own reading. llm.extract can replace a value with the one in the text layer, which would hide a misread.
     """
@@ -134,9 +135,34 @@ def score(r):
     if path.parent not in SETS.values():
         return None
     truth = parse_document((TXT / f"{path.stem}.txt").read_text())
-    got = normalize_fields({f: r["reply"][f]["value"] for f in llm.FIELD_LABELS if (r["reply"].get(f) or {}).get("value")})
+    said = {f: r["reply"][f]["value"] for f in llm.FIELD_LABELS if (r["reply"].get(f) or {}).get("value")}
+    got = normalize_fields(dict(said))
     fields = [f for f in truth if f not in SKIP and truth[f] not in (None, "", [])]
-    return sum(f in got and same(got[f], truth[f]) for f in fields), len(fields)
+    extra = {f: v for f, v in said.items() if f not in fields}
+    return sum(f in got and same(got[f], truth[f]) for f in fields), len(fields), extra
+
+
+def replay(runs):
+    """Check the recorded readings as one presentation: (discrepancies from the PDFs, discrepancies from the .txt originals).
+
+    Uses the first run of each sample PDF. Each discrepancy is (rule, document).
+    """
+    first = {}
+    for r in runs:
+        if score(r):
+            first.setdefault((ROOT / r["file"]).read_bytes(), r)
+    lc, *texts = sorted(TXT.glob("*.txt"))
+
+    def ask(parts, schema):  # No goods comparison was recorded. It only adds review findings, never a discrepancy.
+        return first[parts[0][1]]["reply"] if schema == "extraction" else {"conflicts": []}
+
+    def discrepancies(files, use_llm):
+        findings = check(lc.read_text(), files, use_llm=use_llm)["findings"]
+        return [(f["rule"], f["document"]) for f in findings if f["severity"] == "discrepancy"]
+
+    with mock.patch.object(llm, "_ask", ask), mock.patch.object(llm, "text_layer", lambda pdf: first[pdf]["text_layer"]):
+        from_pdfs = discrepancies([(Path(r["file"]).name, pdf) for pdf, r in first.items()], True)
+    return from_pdfs, discrepancies([(p.name, p.read_text()) for p in texts], False)
 
 
 def summary(runs):
@@ -149,15 +175,17 @@ def summary(runs):
         values = list(values)
         return median(values), min(values), max(values)
 
-    right, fields = map(sum, zip(*map(score, sample)))
-    return {"runs": len(sample), "documents": len({r["file"] for r in sample}), "fields_right": right, "fields": fields,
+    right, fields, extra = zip(*map(score, sample))
+    return {"runs": len(sample), "documents": len({r["file"] for r in sample}), "fields_right": sum(right), "fields": sum(fields),
+            "extra_values": sum(map(len, extra)),
             "cost_usd": spread(map(cost, sample)),
             **{k: spread(r[k] for r in sample) for k in ("seconds", "api_seconds", "input_tokens", "output_tokens")}}
 
 
-def report():
-    runs = json.loads(RUNS.read_text())
+def report_text(runs):
     s = summary(runs)
+    from_pdfs, from_text = replay(runs)
+    false_alarms = [d for d in from_pdfs if d not in from_text]
     unique = lambda key: ", ".join(sorted({r[key] for r in runs}))
     row = lambda label, key, fmt: "| " + " | ".join([label, *(fmt.format(v) for v in s[key])]) + " |"
     side = sorted({m for r in runs for m in r["side_calls"]})
@@ -174,7 +202,15 @@ def report():
         row("wall seconds", "seconds", "{:.1f}"), row("API seconds", "api_seconds", "{:.1f}"),
         row("input tokens", "input_tokens", "{:,.0f}"), row("output tokens", "output_tokens", "{:,.0f}"),
         row("estimated cost (USD)", "cost_usd", "{:.4f}"), "",
-        f"Fields read right: **{s['fields_right']}/{s['fields']}**.", "",
+        f"Fields read right: **{s['fields_right']}/{s['fields']}**. "
+        f"Values returned for fields the document does not have: **{s['extra_values']}**, listed under [Every run](#every-run).", "",
+        "## Effect on the check", "",
+        f"Checked as one presentation, the first recorded reading of each of the {s['documents']} sample documents gives "
+        f"**{len(from_pdfs)} discrepancies** where the text set gives **{len(from_text)}**. "
+        f"False alarms: {'; '.join(f'`{rule}` ({document})' for rule, document in false_alarms) or 'none'}.", "",
+        "The invoice has no packages field, but the model returned \"big bags in 5 x 20ft containers\" for it. The checker read that as "
+        "5 packages, against 125 on the other documents. The words are on the page, so quote verification marks the value as verified. "
+        "[results-pdf.md](results-pdf.md) describes the same error on a scan. This time it is on a PDF with a text layer.", "",
         "## Method", "",
         "- Each run is the production `llm.extract` on one PDF, with its gateway request replaced by one `claude -p` request. "
         "The PDF, the prompt and the output schema are the production ones. Runs go one after another.",
@@ -189,17 +225,26 @@ def report():
         f"{PRICE['output']:.2f} USD per million output tokens, from the [price list]({PRICE['url']}) read {PRICE['read']}. "
         "All input is priced as uncached.",
         "- Fields read right compares the model's own reading with the text parser on the .txt original, before `llm.extract` compares it "
-        "with the PDF's text layer. Values returned for fields the document does not have are not counted.",
+        "with the PDF's text layer.",
+        "- A field the document does not have is one the text parser does not read from the .txt original. The parties returned for the "
+        "insurance certificate and the cover letter are on those pages. The packages value on the invoice is the error.",
         "- The runner prints failed calls. They are not in this file.", "",
         "The samples are synthetic and typed. These numbers are not real-world accuracy, and real scans can take longer and read worse.", "",
         "## Every run", "",
-        "| document | wall seconds | tokens in | tokens out | estimated cost (USD) | fields read right |", "|---|---|---|---|---|---|"]
+        "| document | wall seconds | tokens in | tokens out | estimated cost (USD) | fields read right | not on the document |",
+        "|---|---|---|---|---|---|---|"]
     for r in runs:
         scored = score(r)
         lines.append(f"| {'/'.join(Path(r['file']).parts[-2:])} | {r['seconds']:.1f} | {r['input_tokens']:,} | {r['output_tokens']:,} | "
-                     f"{cost(r):.4f} | {'/'.join(map(str, scored)) if scored else 'trap, not scored'} |")
-    RESULTS.write_text("\n".join(lines) + "\n")
-    print("\n".join(lines))
+                     f"{cost(r):.4f} | " + (f"{scored[0]}/{scored[1]} | {', '.join(f'{f} = {v}' for f, v in scored[2].items()) or 'none'} |"
+                                            if scored else "trap, not scored | |"))
+    return "\n".join(lines) + "\n"
+
+
+def report():
+    text = report_text(json.loads(RUNS.read_text()))
+    RESULTS.write_text(text)
+    print(text, end="")
     return 0
 
 

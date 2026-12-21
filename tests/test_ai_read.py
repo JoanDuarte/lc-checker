@@ -54,6 +54,17 @@ def ai_read(report):
 
 
 class AiReadTest(unittest.TestCase):
+    def post_check(self, request):
+        """POST /api/check on a real local web server."""
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        srv.daemon_threads = False
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/check", json.dumps(request).encode(),
+                                     {"Content-Type": "application/json"})
+        with contextlib.redirect_stdout(io.StringIO()), urllib.request.urlopen(req, timeout=10) as res:
+            return json.load(res)
+
     def assertAiRead(self, report, verdict, document):
         self.assertEqual(report["verdict"], verdict)
         self.assertEqual([(f["severity"], f["document"]) for f in ai_read(report)], [("review", document)])
@@ -133,14 +144,8 @@ class Surfaces(AiReadTest):
             self.assertAiRead(api.handle("/api/check", self.request(BL)), "REVIEW", "Bill of lading")
 
     def test_web_server(self):
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        srv.daemon_threads = False
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
-        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/check", json.dumps(self.request(BL)).encode(),
-                                     {"Content-Type": "application/json"})
-        with ai(), contextlib.redirect_stdout(io.StringIO()), urllib.request.urlopen(req, timeout=10) as res:
-            self.assertAiRead(json.load(res), "REVIEW", "Bill of lading")
+        with ai():
+            self.assertAiRead(self.post_check(self.request(BL)), "REVIEW", "Bill of lading")
 
 
 class Mcp(AiReadTest):
