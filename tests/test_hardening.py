@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -46,7 +47,8 @@ class Hardening(unittest.TestCase):
         json.dumps(check(docs=docs), default=str, allow_nan=False)
 
     def test_malformed_mt700_fields_give_a_clear_error(self):
-        cases = {("31D", "310230LONDON"): "bad SWIFT date", ("31D", ""): "bad SWIFT date", ("44C", "000000"): "bad SWIFT date",
+        cases = {("31D", "310230LONDON"): "bad SWIFT date", ("31D", ""): r"missing field\(s\) 31D$", ("44C", "000000"): "bad SWIFT date",
+                 ("31D", "   "): r"missing field\(s\) 31D$", ("31C", "261331"): "bad SWIFT date", ("44C", "261331"): "bad SWIFT date",
                  ("32B", "USD" + "9" * 400 + ","): "bad 32B amount", ("39A", "-5/-5"): "bad 39A", ("39A", "999/999"): "bad 39A",
                  ("39A", "abc"): "bad 39A"}
         for (t, v), msg in cases.items():
@@ -55,6 +57,38 @@ class Hardening(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "32B appear more than once"):
             check(lc=LC + "\n:32B:USD1,00\n")
         check(lc=LC + "\n:27:2/2\n:20:LC-SAMPLE-260914\n")
+
+    def test_blank_optional_date_reads_like_an_absent_tag(self):
+        for t in ("31C", "44C"):
+            absent = re.sub(rf"(?m)^:{t}:.*\n", "", LC)
+            self.assertNotEqual(absent, LC)
+            for blank in ("", "   "):
+                with self.subTest(tag=t, blank=blank):
+                    lc = tag(LC, t, blank)
+                    self.assertEqual(check(lc=lc), check(lc=absent))
+                    self.assertEqual(handle("/api/review", {"draft": lc}), handle("/api/review", {"draft": absent}))
+
+    def test_blank_latest_shipment_is_not_checked(self):
+        hit = [f["severity"] for f in check(lc=tag(LC, "44C", ""))["findings"] if f["rule"] == "latest_shipment"]
+        self.assertEqual(hit, ["not_checked"])
+
+    def test_blank_latest_shipment_in_an_amendment_keeps_the_credit_date(self):
+        mt707 = "BENEFICIARY RESPONSE: ACCEPTED\n:20:LC-SAMPLE-260914\n:26E:1\n"
+        blank, absent = check(amendments=[mt707 + ":44C:\n"]), check(amendments=[mt707])
+        self.assertEqual(blank["lc"]["latest_shipment"], "2026-10-31")
+        self.assertEqual(blank, absent)
+
+    def test_cli_reports_an_unreadable_credit_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as d:
+            lc = Path(d) / "mt700.txt"
+            for value, msg in (("", "missing field(s) 31D"), ("261331", "bad SWIFT date '261331'")):
+                lc.write_text(tag(LC, "31D", value))
+                for args in (["--no-llm", str(lc)], ["review", str(lc)]):
+                    with self.subTest(value=value, args=args[0]):
+                        r = subprocess.run([sys.executable, "-m", "lc_checker", *args], cwd=ROOT, capture_output=True, text=True)
+                        self.assertEqual((r.returncode, r.stdout), (2, ""))
+                        self.assertIn(msg, r.stderr)
+                        self.assertNotIn("Traceback", r.stderr)
 
     def test_empty_port_in_credit_or_amendment(self):
         check(lc=tag(LC, "44F", ""))
