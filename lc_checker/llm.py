@@ -190,7 +190,6 @@ def extract(text=None, pdf_bytes=None):
 
 
 def check_ai_read(docs, typed_by_ai=False):
-    """At most one review finding, so that a check whose values passed through an AI is never COMPLIANT."""
     read = [d for d in docs if d.get("read_by_ai")]
     if typed_by_ai:
         document = "All"

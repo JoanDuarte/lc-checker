@@ -1,4 +1,3 @@
-"""A check never comes out COMPLIANT when an AI supplied any of its values: at most REVIEW. No key, no network."""
 import base64
 import contextlib
 import io
@@ -25,7 +24,6 @@ PENDING = "BENEFICIARY RESPONSE: PENDING\n:20:LC-SAMPLE-260914\n:26E:1\n:30:2610
 
 
 def reads_everything_right(parts, schema):
-    """A model that makes no mistake. The fake PDFs here are just their text as bytes."""
     if schema == "conflicts":
         return {"conflicts": []}
     text = parts[0][1].decode() if isinstance(parts[0], tuple) else parts[0].removeprefix("Document:\n")
@@ -55,7 +53,6 @@ def ai_read(report):
 
 class AiReadTest(unittest.TestCase):
     def post_check(self, request):
-        """POST /api/check on a real local web server."""
         srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         srv.daemon_threads = False
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -149,8 +146,6 @@ class Surfaces(AiReadTest):
 
 
 class Mcp(AiReadTest):
-    """The caller is an AI that typed the text, so every result needs a person."""
-
     def call(self, lc, docs, **extra):
         reply = respond({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_presentation", "arguments": {
             "mt700": lc, "documents": [{"name": n, "content": t} for n, t in docs.items()], **extra}}})
@@ -166,7 +161,6 @@ class Mcp(AiReadTest):
         self.assertEqual(self.call(*corrected(), amendments=[PENDING])["amendments"]["if_pending_accepted"]["verdict"], "REVIEW")
 
     def test_no_usable_documents(self):
-        # This credit asks for no document the rules know, so nothing else holds the verdict back.
         lc = re.sub(r"(?ms)^:46A:.*?(?=^:\d\d)", ":46A:+AS PER CONTRACT\n", corrected()[0])
         for docs in ({}, {"note.txt": "hello"}):
             with self.subTest(docs=docs):

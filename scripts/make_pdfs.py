@@ -61,7 +61,6 @@ def scanned(png, out, seed):
 
 
 def stamp():
-    """An on-board stamp as an <img>: the only place its date exists is in the pixels."""
     ink = (28, 52, 140, 225)
     img = Image.new("RGBA", (900, 420), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)

@@ -8,6 +8,7 @@ python eval/claude_code.py report
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -31,8 +32,8 @@ RESULTS = ROOT / "eval" / "results-claude-code.md"
 MODEL = "claude-sonnet-5-5"
 EFFORT = "high"
 TIMEOUT = 900
-PRICE = {"model": "Claude Sonnet 5.5", "input": 2.00, "output": 10.00, "read": "2026-12-21",
-         "url": "https://platform.claude.com/docs/en/about-claude/pricing"}  # USD per million tokens
+PRICE = {"model": "Claude Sonnet 5.5", "usd_per_mtok_in": 2.00, "usd_per_mtok_out": 10.00, "read": "2026-12-21",
+         "url": "https://platform.claude.com/docs/en/about-claude/pricing"}
 
 
 def tokens_in(usage):
@@ -40,7 +41,6 @@ def tokens_in(usage):
 
 
 def request(parts, schema, raw_dir, label):
-    """One `claude -p` request. Returns the measured part of a run record, or raises RuntimeError."""
     content = [{"type": "document", "source": {"type": "base64", "media_type": p[0], "data": base64.b64encode(p[1]).decode()}}
                if isinstance(p, tuple) else {"type": "text", "text": p} for p in parts]
     message = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
@@ -86,7 +86,8 @@ def request(parts, schema, raw_dir, label):
 
 
 def run(pdfs, raw_dir):
-    import pypdf  # noqa: F401  (llm.text_layer returns "" without it, which would record a false scan)
+    if not importlib.util.find_spec("pypdf"):
+        raise SystemExit("pypdf is missing: every PDF would be recorded as a scan with no text layer")
     extraction = llm._models()[0]
     schema = extraction.model_json_schema()
     files = [(p.resolve().relative_to(ROOT).as_posix(), p.read_bytes()) for p in pdfs]
@@ -123,14 +124,10 @@ def run(pdfs, raw_dir):
 
 
 def cost(r):
-    return (r["input_tokens"] * PRICE["input"] + r["output_tokens"] * PRICE["output"]) / 1e6
+    return (r["input_tokens"] * PRICE["usd_per_mtok_in"] + r["output_tokens"] * PRICE["usd_per_mtok_out"]) / 1e6
 
 
 def score(r):
-    """For a sample PDF: (fields read right, fields on the document, {field not on the document: value returned}). None for any other file.
-
-    Scores the model's own reading. llm.extract can replace a value with the one in the text layer, which would hide a misread.
-    """
     path = ROOT / r["file"]
     if path.parent not in SETS.values():
         return None
@@ -143,17 +140,13 @@ def score(r):
 
 
 def replay(runs):
-    """Check the recorded readings as one presentation: (discrepancies from the PDFs, discrepancies from the .txt originals).
-
-    Uses the first run of each sample PDF. Each discrepancy is (rule, document).
-    """
     first = {}
     for r in runs:
         if score(r):
             first.setdefault((ROOT / r["file"]).read_bytes(), r)
     lc, *texts = sorted(TXT.glob("*.txt"))
 
-    def ask(parts, schema):  # No goods comparison was recorded. It only adds review findings, never a discrepancy.
+    def ask(parts, schema):
         return first[parts[0][1]]["reply"] if schema == "extraction" else {"conflicts": []}
 
     def discrepancies(files, use_llm):
@@ -166,7 +159,6 @@ def replay(runs):
 
 
 def summary(runs):
-    """Headline numbers over the sample runs. Trap PDFs are left out. Each spread is (median, lowest, highest)."""
     sample = [r for r in runs if score(r)]
     if not sample:
         raise ValueError("no runs of the sample PDFs recorded yet")
@@ -221,8 +213,8 @@ def report_text(runs):
         f"- The side call is to {', '.join(f'`{m}`' for m in side) or 'no other model'}, with a median of {side_in:,.0f} input and "
         f"{side_out:,.0f} output tokens per run. Those tokens are not in the tables or the cost.",
         "- Input tokens are uncached, cache read and cache creation tokens together. They include what Claude Code adds to the request.",
-        f"- Cost is an estimate, not a bill: tokens x list price for {PRICE['model']}, {PRICE['input']:.2f} USD per million input tokens and "
-        f"{PRICE['output']:.2f} USD per million output tokens, from the [price list]({PRICE['url']}) read {PRICE['read']}. "
+        f"- Cost is an estimate, not a bill: tokens x list price for {PRICE['model']}, {PRICE['usd_per_mtok_in']:.2f} USD per million input tokens and "
+        f"{PRICE['usd_per_mtok_out']:.2f} USD per million output tokens, from the [price list]({PRICE['url']}) read {PRICE['read']}. "
         "All input is priced as uncached.",
         "- Fields read right compares the model's own reading with the text parser on the .txt original, before `llm.extract` compares it "
         "with the PDF's text layer.",

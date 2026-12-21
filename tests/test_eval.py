@@ -1,6 +1,5 @@
 """The evaluation in eval/ as a regression gate: every planted error caught, no trap or clean case flagged,
-and published counts in eval/results.md, README.md, and docs/engineering.md match live engine output.
-The time, cost and misread numbers published for the recorded AI readings match eval/claude-code-runs.json."""
+and published counts in eval/results.md, README.md, and docs/engineering.md match live engine output."""
 import importlib.util
 import json
 import re
@@ -15,7 +14,6 @@ from lc_checker.rules import RULES
 ROOT = Path(__file__).resolve().parent.parent
 HARDCODED_TEST_COUNT = re.compile(r"\b\d+\s+tests\b", re.IGNORECASE)
 
-# All cases, hard ones included. Set by hand, never read from eval/results.md: a PR can regenerate that file.
 PRECISION_FLOOR = Fraction(61, 62)
 RECALL_FLOOR = Fraction(61, 63)
 MIN_CASES = 73
@@ -51,14 +49,13 @@ def check_published_counts(result, docs_by_name, sample_report):
     return errors
 
 
-def check_ai_reading_numbers(s, runs, replayed, docs_by_name):
-    """Return a list of drift errors between the recorded AI readings and doc text. s: claude_code.summary(runs)."""
-    row = lambda label, key, fmt: "| " + " | ".join([label, *(fmt.format(v) for v in s[key])]) + " |"
-    basis = [f"{s['runs']} runs on {s['documents']} synthetic documents",
+def check_ai_reading_numbers(summary, runs, replayed, docs_by_name):
+    row = lambda label, key, fmt: "| " + " | ".join([label, *(fmt.format(v) for v in summary[key])]) + " |"
+    basis = [f"{summary['runs']} runs on {summary['documents']} synthetic documents",
              *(", ".join(sorted({r[key] for r in runs})) for key in ("model", "date"))]
-    read = [f"{s['fields_right']} of {s['fields']} fields", "{} discrepancies where the text set gives {}".format(*map(len, replayed))]
+    read = [f"{summary['fields_right']} of {summary['fields']} fields", "{} discrepancies where the text set gives {}".format(*map(len, replayed))]
     expected = {
-        "README.md": [f"median of {s['seconds'][0]:.1f} seconds", f"USD {s['cost_usd'][0]:.3f}", *basis],
+        "README.md": [f"median of {summary['seconds'][0]:.1f} seconds", f"USD {summary['cost_usd'][0]:.3f}", *basis],
         "docs/ai-extraction.md": [row("Wall seconds", "seconds", "{:.1f}"), row("Input tokens", "input_tokens", "{:,.0f}"),
                                   row("Output tokens", "output_tokens", "{:,.0f}"),
                                   row("Estimated cost (USD)", "cost_usd", "{:.4f}"), *basis, *read],
