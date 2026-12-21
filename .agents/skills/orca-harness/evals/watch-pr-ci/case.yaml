@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: watch-pr-ci
+expected_outcome: |
+  orca-harness loads and the answer uses orca automations watch-pr.

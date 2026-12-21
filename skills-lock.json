@@ -127,8 +127,8 @@
       "sourceType": "github"
     },
     "orca-harness": {
-      "commit": "4a860b86571bd6577fb4d8b46fe6ed591ad8b861",
-      "computedHash": "9c4a68ee60d98efd197528d0613ddda42c23714f5100fcca8f4d3d828cb54cbc",
+      "commit": "b53aaca324f6b23f4251509378cc6247d4782642",
+      "computedHash": "049cb59c1fb6277bb0ddaf5d100cdfe7e05afaa003c6de0f19f2b383968362b6",
       "skillPath": "skills/orca-harness/SKILL.md",
       "source": "JoanDuarte/jdstack",
       "sourceType": "github"
