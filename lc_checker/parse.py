@@ -27,8 +27,11 @@ def parse_swift_amount(s):
     return m.group(1), amount
 
 
+DATE_TAGS = ("31C", "31D", "44C")
+
+
 def mt700_tags(text):
-    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values."""
+    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values. A blank date tag counts as absent."""
     tags, cur = {}, None
     for line in text.splitlines():
         m = re.match(r"^:(\d{2}[A-Z]?):(.*)$", line.strip())
@@ -37,7 +40,8 @@ def mt700_tags(text):
             tags[cur] = [m.group(2).strip()]
         elif cur and line.strip():
             tags[cur].append(line.strip())
-    return {tag: "\n".join(lines) for tag, lines in tags.items()}
+    values = {tag: "\n".join(lines) for tag, lines in tags.items()}
+    return {tag: value for tag, value in values.items() if value or tag not in DATE_TAGS}
 
 
 def split_items(block):
