@@ -188,6 +188,11 @@ class Transport(unittest.TestCase):
                          (entra_like["authorization_endpoint"], entra_like["token_endpoint"]))
         self.assertEqual(r.body["scopes_supported"], ["api://lc-checker/mcp.access"])
         self.assertNotIn("registration_endpoint", r.body)
+        entra_like["scopes_supported"] = ["openid", "profile", "email", "offline_access"]  # as Entra publishes it
+        for scopes in ("api://lc-checker/mcp.access", "api://lc-checker/mcp.access offline_access"):
+            auth._jwks.clear()
+            r = asyncio.run(remote.handle("GET", remote.AS_PATH, {}, "", {**cfg, "MCP_SCOPES": scopes}, fetch_json, BASE))
+            self.assertEqual(r.body["scopes_supported"], ["api://lc-checker/mcp.access", "offline_access"])
 
         async def down(url):
             raise OSError

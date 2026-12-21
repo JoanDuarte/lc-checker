@@ -28,9 +28,10 @@ On Cloudflare, set these with `npx wrangler secret put <NAME>`. In Docker, pass 
 ## Microsoft Entra ID, step by step
 
 1. **Register the API** (Entra admin center → App registrations → New registration → "lc-checker MCP", single tenant):
+   - **Manifest first:** set `"requestedAccessTokenVersion": 2`. Until then Entra refuses the `api://lc-checker` URI below, and v1 tokens emit `sts.windows.net` as `iss` and fail `MCP_ISSUER`.
    - **Expose an API:** set Application ID URI to `api://lc-checker` and add delegated scope `mcp.access`.
+   - **Second Application ID URI:** add the exact MCP URL, `https://<your-worker>/mcp`, with no trailing slash (Manifest → `identifierUris`). MCP clients send it as the RFC 8707 `resource`; without it sign-in fails with `AADSTS9010010`.
    - **App roles:** create `LcChecker.Read` and `LcChecker.Admin` (Users/Groups).
-   - **Manifest:** set `"requestedAccessTokenVersion": 2` (v1 tokens emit `sts.windows.net` as `iss` and fail `MCP_ISSUER`).
    - Use the API app's **Application (client) ID** as `MCP_AUDIENCE`.
 2. **Assign users:** Enterprise applications → "lc-checker MCP" → Properties → **Assignment required = Yes**, then assign users/groups to Read or Admin.
 3. **Register the Claude client** (Entra has no dynamic client registration):
@@ -39,10 +40,27 @@ On Cloudflare, set these with `npx wrangler secret put <NAME>`. In Docker, pass 
 4. **Configure the server:** set `MCP_ISSUER`, `MCP_AUDIENCE`, and `MCP_SCOPES`.
 5. **Connect Claude:** Settings → Connectors → Add custom connector (`https://<your-worker>/mcp`) with the client ID and secret under **Advanced settings**. For Claude Code, add `http://localhost:8765/callback` as a redirect URI and run `claude mcp add --transport http lc-checker https://<your-worker>/mcp --client-id <id> --client-secret --callback-port 8765`.
 
-**Not yet tested against a real Entra tenant or Claude connector.** Two things to verify on first live connection:
+The port in a `http://localhost` redirect URI does not have to match: with 8765 registered, sign-in on 8766 worked.
 
-- **Metadata shim:** Entra's discovery document was verified to omit `code_challenge_methods_supported`, but full browser sign-in in Claude has not run.
-- **RFC 8707 `resource` parameter:** community reports (not Microsoft docs) say Entra v2 fails with `AADSTS9010010` unless `resource=<server>/mcp` matches the scope's App ID URI (including no trailing slash). If so, set the API's Application ID URI to `https://<custom-domain>/mcp` and `MCP_SCOPES=https://<custom-domain>/mcp/mcp.access` (Entra requires a tenant-verified domain, not `workers.dev`; `MCP_AUDIENCE` stays the client ID).
+### What was tested
+
+On 2026-12-21, with a real Entra ID Free tenant (one user, no custom domain), the local server (`python3 -m lc_checker.web`), and app registrations created through Microsoft Graph:
+
+| Case | Three tools | `server_status` |
+|---|---|---|
+| No token | 401 | 401 |
+| Signed in, no role | 403 | 403 |
+| `LcChecker.Read` | 200 | 403 |
+| `LcChecker.Read` + `LcChecker.Admin` | 200 | 200 |
+
+These calls came from a script using browser sign-in with PKCE. Claude Code 2.1.354 also signed in through the browser, connected, and listed the tools.
+
+- **`resource` parameter:** Claude Code sends `resource=<server>/mcp`. Entra accepts it when that exact URL is an Application ID URI of the API app, even if the scope uses `api://lc-checker`. An unregistered URL or an added trailing slash gives `AADSTS9010010`. With v2 tokens set, Graph accepted `http://localhost:8700/mcp` and unverified `https://` hosts, including a `workers.dev` name, as Application ID URIs. Sign-in was run only with the localhost one. A tenant with a stricter URI policy may refuse them.
+- **Metadata shim:** Claude Code signs in through it. Pointed straight at Entra's metadata, this version also opened the sign-in page, so it does not enforce the missing PKCE field. The shim stays for clients that follow the spec.
+- **Refresh tokens:** clients ask for `offline_access` only if the metadata lists it. The shim used to drop it and now passes it on when the IdP publishes it. Claude Code then requests it; its token refresh was not run.
+- **Assignment required:** after it was turned on, Entra kept refreshing the token of a user with no role for the 105 seconds watched. The server's 403 is what kept that user out.
+
+**Not tested:** the claude.ai connector, a public HTTPS host or the Cloudflare Worker with Entra, a tool call made by Claude inside Claude Code, group assignment, a new sign-in by an unassigned user, and the admin center screens.
 
 ## Testing without an IdP
 
