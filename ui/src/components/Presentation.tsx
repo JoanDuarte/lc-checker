@@ -81,7 +81,9 @@ export function Presentation() {
 function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => void; onRerun: () => void; busy: boolean }) {
   const [filter, setFilter] = useState<Severity>(r.counts.discrepancy ? "discrepancy" : r.counts.review ? "review" : "ok")
   const [open, setOpen] = useState<Doc | null>(null)
-  const [tone, title] = VERDICT[r.verdict]
+  const [tone, verdictTitle] = VERDICT[r.verdict]
+  const title = r.verdict === "REVIEW" && r.findings.some((f) => f.rule === "ai_read")
+    ? "To review: an AI read the documents, a person must confirm" : verdictTitle
   const c = r.counts
   const exportJson = () => {
     const a = document.createElement("a")

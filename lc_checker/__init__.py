@@ -29,8 +29,8 @@ def read_documents(files, use_llm):
     return docs, notes
 
 
-def findings_for(lc, docs, use_llm):
-    findings = run_rules(lc, docs)
+def findings_for(lc, docs, use_llm, typed_by_ai=False):
+    findings = llm.check_ai_read(docs, typed_by_ai) + run_rules(lc, docs)
     if use_llm:
         findings += llm.check_provenance(docs)
         findings += llm.compare_descriptions(lc, docs)
@@ -44,8 +44,9 @@ def summary(findings):
     return counts, verdict
 
 
-def check(lc_text, files, use_llm=None, amendments=None, costs=None):
-    """files: list of (filename, str | bytes); amendments: MT707 texts; costs: overrides for remedy.DEFAULT_COSTS.
+def check(lc_text, files, use_llm=None, amendments=None, costs=None, typed_by_ai=False):
+    """files: list of (filename, str | bytes); amendments: MT707 texts; costs: overrides for remedy.DEFAULT_COSTS;
+    typed_by_ai: the caller is an AI that typed the texts.
     Returns a JSON-serialisable report."""
     from .parse import mt700_tags
     from .remedy import estimate
@@ -59,7 +60,7 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
         lc_text = amend["in_force"]
     lc = parse_mt700(lc_text)
     docs, notes = read_documents(files, use_llm)
-    findings = findings_for(lc, docs, use_llm)
+    findings = findings_for(lc, docs, use_llm, typed_by_ai)
     if not use_llm:
         notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set AI_GATEWAY_API_KEY to enable.")
     counts, verdict = summary(findings)
@@ -80,11 +81,11 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None):
         "disclaimer": DISCLAIMER,
     }
     if amend:
-        report["amendments"] = amendment_report(original_text, amend, findings, docs, use_llm)
+        report["amendments"] = amendment_report(original_text, amend, findings, docs, use_llm, typed_by_ai)
     return report
 
 
-def amendment_report(original_text, amend, findings, docs, use_llm):
+def amendment_report(original_text, amend, findings, docs, use_llm, typed_by_ai=False):
     """Log, Art. 10 warnings, what accepting the pending amendments would change, and risks amendments add."""
     from .review import review, AMEND, NEGOTIATE
     out = {"log": amend["log"], "warnings": amend["warnings"]}
@@ -92,7 +93,7 @@ def amendment_report(original_text, amend, findings, docs, use_llm):
     def key(f):
         return (f.rule, f.document)
     if amend["has_pending"]:
-        alt = findings_for(parse_mt700(amend["with_pending"]), docs, use_llm)
+        alt = findings_for(parse_mt700(amend["with_pending"]), docs, use_llm, typed_by_ai)
         now_bad = {key(f): f for f in findings if f.severity == DISCREPANCY}
         alt_bad = {key(f): f for f in alt if f.severity == DISCREPANCY}
         counts, verdict = summary(alt)
