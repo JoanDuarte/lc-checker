@@ -58,6 +58,6 @@ The model read 153 of 153 fields right. The bill of lading ran five times, so it
 
 ## Limits
 
-- **Hidden text can still hide a discrepancy.** When the page and the text layer disagree on a labelled field, and the text layer has one value for it, that value is used and the field is flagged. In `bl_hidden_date.pdf` the late shipment therefore comes out `REVIEW` with "quote not found", not `DISCREPANT`.
+- **Hidden text can still hide a discrepancy.** When the page and the text layer disagree on a labelled field, and the text layer has one value for it, that value is used and the field is flagged. In `bl_hidden_date.pdf` the late shipment therefore comes out `REVIEW` with "quote not found", not `DISCREPANT`. With no text layer to compare, the stamped date stands and the result is `DISCREPANT`.
 - **Plain text does not say who typed it.** Text pasted into the web app or sent to `/api/check` carries no sign of its author. Text typed by an AI and sent that way can come out `COMPLIANT`.
 - **The exit code does not separate `REVIEW` from `COMPLIANT`.** The CLI presentation check exits 0 on both and 1 only on `DISCREPANT`. A script must read the verdict.

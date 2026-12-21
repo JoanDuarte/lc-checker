@@ -17,7 +17,7 @@ It flags a misspelt port ("Shangai") that ISBP 821 A23 tolerates, and it lets an
 
 CI holds a floor under all cases, hard ones included: precision 61/62 and recall 61/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
 
-The optional AI path read every field the sample documents have correctly in two recorded runs, and each run raised one false alarm ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
+In two recorded runs on the sample documents, the optional AI path read every field right and raised one false alarm each time ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
 
 ## Security
 
@@ -63,7 +63,7 @@ The three tools (`review_lc_draft`, `apply_amendments`, `check_presentation`) ru
 claude mcp add lc-checker -- python3 -m lc_checker.mcp
 ```
 
-`check_presentation` returns at most `REVIEW`, because the calling AI types the text. The cost: genuine text files sent over MCP are never `COMPLIANT` either. Use the CLI or the web app for those. `review_lc_draft` can still return `ACCEPTABLE`.
+`check_presentation` returns at most `REVIEW`, because the calling AI types the text. The cost falls on genuine text files, which are never `COMPLIANT` over MCP either. Use the CLI or the web app for those. `review_lc_draft` can still return `ACCEPTABLE`.
 
 Remote `/mcp` uses OAuth 2.1 with the company IdP (`LcChecker.Read` / `LcChecker.Admin` roles; Microsoft Entra ID guide and local `scripts/dev_idp.py` setup in [mcp-auth.md](mcp-auth.md#testing-without-an-idp)). The public demo leaves OIDC unconfigured so `/mcp` returns `503` until Entra registration is complete.
 
