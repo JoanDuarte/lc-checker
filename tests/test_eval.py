@@ -3,6 +3,7 @@ and published counts in eval/results.md, README.md, and docs/engineering.md matc
 import importlib.util
 import re
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 from lc_checker import check
@@ -12,6 +13,11 @@ from lc_checker.rules import RULES
 ROOT = Path(__file__).resolve().parent.parent
 RUN = ROOT / "eval" / "run.py"
 HARDCODED_TEST_COUNT = re.compile(r"\b\d+\s+tests\b", re.IGNORECASE)
+
+# All cases, hard ones included. Set by hand, never read from eval/results.md: a PR can regenerate that file.
+PRECISION_FLOOR = Fraction(61, 62)
+RECALL_FLOOR = Fraction(61, 63)
+MIN_CASES = 73
 
 
 def _run_eval():
@@ -52,6 +58,22 @@ class Evaluation(unittest.TestCase):
     def test_no_regressions(self):
         self.assertEqual(self.result["failures"], [])
         self.assertGreaterEqual(self.result["cases"], 60)
+
+    def test_all_case_scores_stay_at_or_above_floor(self):
+        stats = self.result["all"]
+        tp, decide = stats["tp"], "a person must decide to lower it"
+        for label, total, floor in (
+            ("precision", tp + stats["fp"], PRECISION_FLOOR),
+            ("recall", tp + stats["fn"], RECALL_FLOOR),
+        ):
+            with self.subTest(label):
+                self.assertGreaterEqual(
+                    Fraction(tp, total), floor, f"all-case {label} {tp}/{total} is below the floor {floor}; {decide}"
+                )
+        with self.subTest("cases"):
+            self.assertGreaterEqual(
+                stats["cases"], MIN_CASES, f"{stats['cases']} eval cases is below the floor {MIN_CASES}; {decide}"
+            )
 
     def test_results_md_matches_eval_run(self):
         saved = (ROOT / "eval" / "results.md").read_text()
