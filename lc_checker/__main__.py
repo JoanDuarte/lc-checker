@@ -134,7 +134,11 @@ def main_review(argv):
     if draft.is_dir():
         contract = contract or (draft / "contract.txt" if (draft / "contract.txt").exists() else None)
         draft = next((p for p in sorted(draft.iterdir()) if "mt700" in p.name.lower()), None) or ap.error(f"no MT700 in {a.draft}")
-    report = review(draft.read_text(), contract.read_text() if contract else None)
+    draft_text, contract_text = draft.read_text(), contract.read_text() if contract else None
+    try:
+        report = review(draft_text, contract_text)
+    except ValueError as e:
+        ap.exit(2, f"{ap.prog}: error: {e}\n")
     if a.json:
         print(json.dumps(report, indent=2))
     else:
@@ -170,7 +174,10 @@ def main(argv=None):
         mt707 = [q for p in map(Path, a.amend) for q in (sorted(p.glob("*.txt")) if p.is_dir() else [p])]
         amendments = [q.read_text() for q in mt707]
     costs = json.loads(Path(a.costs).read_text()) if a.costs else None
-    report = check(lc_text, files, use_llm=False if a.no_llm else None, amendments=amendments, costs=costs)
+    try:
+        report = check(lc_text, files, use_llm=False if a.no_llm else None, amendments=amendments, costs=costs)
+    except ValueError as e:
+        ap.exit(2, f"{ap.prog}: error: {e}\n")
     if a.json:
         print(json.dumps(report, indent=2))
     else:

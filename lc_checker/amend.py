@@ -24,6 +24,10 @@ def flat(s):
 
 def parse_mt707(text):
     t = mt700_tags(text)
+    # The date may start on the next line; any other text there belongs to no field.
+    blank = [tag for tag in ("31E", "44C") if tag in t and re.match(r"$|\n\D", t[tag])]
+    if blank:
+        raise ValueError(f"not a readable MT707: blank date in field(s) {', '.join(blank)}")
     m = re.search(r"BENEFICIARY RESPONSE:\s*(ACCEPTED|REJECTED|PENDING|PARTIAL\w*)", text.upper())
     status = (m.group(1).lower() if m else PENDING)
     num = re.match(r"\s*(\d+)", t.get("26E", ""))

@@ -95,7 +95,8 @@ PARSED_TAGS = ("20", "31C", "31D", "32B", "39A", "43P", "43T", "44C", "44E", "44
 
 
 def parse_mt700(text):
-    t = mt700_tags(text)
+    """MT700 text -> credit fields. A blank date tag counts as absent."""
+    t = {tag: value for tag, value in mt700_tags(text).items() if value or tag not in ("31C", "31D", "44C")}
     missing = [tag for tag in ("20", "31D", "32B", "45A", "46A") if tag not in t]
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
