@@ -63,6 +63,9 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None, typed_by_ai
     findings = findings_for(lc, docs, use_llm, typed_by_ai)
     if not use_llm:
         notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set AI_GATEWAY_API_KEY to enable.")
+    elif llm.descriptions_to_compare(docs):
+        notes.append("The comparison of goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) was made by AI. "
+                     "A person should confirm it.")
     counts, verdict = summary(findings)
     finding_dicts = [f.to_dict() for f in findings]
     fee = discrepancy_fee(mt700_tags(lc_text))

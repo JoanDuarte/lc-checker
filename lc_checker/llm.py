@@ -227,10 +227,14 @@ def check_provenance(docs):
     return out
 
 
+def descriptions_to_compare(docs):
+    return [(doc_label(d, docs), d["description"]) for d in docs
+            if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")]
+
+
 def compare_descriptions(lc, docs):
     """UCP 600 Art. 14(e): non-invoice documents may describe goods in general terms, but must not conflict."""
-    others = [(doc_label(d, docs), d["description"]) for d in docs
-              if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")]
+    others = descriptions_to_compare(docs)
     if not others:
         return []
     prompt = (
