@@ -139,7 +139,7 @@ def non_documentary(lc, t):
             continue
         if re.search(r"\b(MUST|SHALL|TO BE|NOT OLDER|NOT EXCEED|NOT ALLOWED|PROHIBITED)\b", item):
             out.append(Risk("A7 non-documentary", NOTE, "47A", "Condition with no document to prove it", quote(item),
-                            "UCP 600 Art. 14(h): the bank disregards it, but any document showing conflicting data is discrepant.",
+                            "UCP 600 Art. 14(h) tells banks to disregard it, but any document showing conflicting data is discrepant.",
                             f"ADD: CERTIFICATE FROM CARRIER OR MASTER EVIDENCING THAT {quote(item, 60).rstrip('.')}. OR DELETE THE CONDITION."))
     return out
 

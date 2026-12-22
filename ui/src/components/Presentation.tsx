@@ -11,9 +11,9 @@ import { DocumentView } from "./DocumentView"
 
 const AI_COMPARED_GOODS = "was made by AI"
 const VERDICT: Record<string, [Tone, string]> = {
-  DISCREPANT: ["discrepancy", "Discrepant: the bank will refuse this presentation"],
+  DISCREPANT: ["discrepancy", "This presentation has discrepancies a bank could refuse"],
   REVIEW: ["review", "To review: wording the rules could not settle"],
-  COMPLIANT: ["passed", "Complying: no discrepancies found"],
+  COMPLIANT: ["passed", "No discrepancies found"],
 }
 const place = (p: string) => p.replace(/^PORT OF /i, "").split(",")[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : w.endsWith("y") ? "" : "s"}`.replace(/y$/, n === 1 ? "y" : "ies")
@@ -46,7 +46,7 @@ export function Presentation() {
         <h1 className="text-[40px] leading-[44px] font-[650] tracking-[-0.025em] text-balance">Check shipping documents against the letter of credit before the bank does.</h1>
         <p className="max-w-[520px] text-base leading-[25px] text-muted-foreground">
           Load the MT700, any MT707 amendments and the presentation. LC Checker runs {__RULE_COUNT__} UCP 600 and ISBP 821 checks and tells you
-          what the bank will refuse, with the field, the article, the fix, and what presenting as-is would cost.
+          what a bank could refuse, with the field, the article, the fix, and what presenting as-is would cost.
         </p>
         <div className="max-w-[520px] overflow-hidden rounded-md border bg-card">
           <Table>
@@ -213,7 +213,7 @@ function Amendments({ a }: { a: NonNullable<Report["amendments"]> }) {
       {a.warnings.map((w) => <p key={w} className="text-review">{w}</p>)}
       {p && (
         <p className="rounded-sm border border-review-border bg-review-surface p-2 text-review">
-          If you accept the pending amendment (presenting under it counts as acceptance, Art. 10(c)): {p.verdict.toLowerCase()},{" "}
+          If you accept the pending amendment (presenting under it counts as acceptance, Art. 10(c)): {p.verdict === "COMPLIANT" ? "no discrepancies found" : p.verdict.toLowerCase()},{" "}
           {p.resolved.length} discrepancy resolved{p.resolved.map((f) => ` (${f.document})`).join("")}, {p.introduced.length} introduced
           {p.introduced.map((f) => ` (${f.document})`).join("")}.
         </p>
