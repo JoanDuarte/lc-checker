@@ -13,7 +13,7 @@ Every extracted field carries a verbatim quote and page verified against the PDF
 
 ## The rule
 
-When an AI read any document, the result is at most `REVIEW`. One `ai_read` finding names the documents, and a person confirms the values against the originals. Real discrepancies still come out `DISCREPANT`. The rule applies even when every quote is verified, because an AI can misread a page or follow text hidden in it.
+When an AI extracted the values of any document, the result is at most `REVIEW`. One `ai_read` finding names those documents, and a person confirms the values against the originals. A discrepancy in the extracted values still comes out `DISCREPANT`. Text hidden in a PDF can hide one, and the result is then `REVIEW` ([Limits](#limits)). The rule applies even when every quote is verified, because an AI can misread a page or follow text hidden in it.
 
 The same cap covers `check_presentation` over MCP, where the calling AI types the text ([engineering.md](engineering.md#claude-and-other-mcp-clients)).
 
@@ -59,5 +59,6 @@ The model read 153 of 153 fields right. The bill of lading ran five times, so it
 ## Limits
 
 - **Hidden text can still hide a discrepancy.** When the page and the text layer disagree on a labelled field, and the text layer has one value for it, that value is used and the field is flagged. In `bl_hidden_date.pdf` the late shipment therefore comes out `REVIEW` with "quote not found", not `DISCREPANT`. With no text layer to compare, the stamped date stands and the result is `DISCREPANT`.
+- **Text in a document can sway the goods comparison.** With AI on, the values of text documents that the text parser recognises come from that parser. Only the comparison of goods descriptions with field 45A (UCP 600 Art. 14(e)) goes to the model. Text in a document can talk the model out of reporting a conflict, and the result can then be `COMPLIANT`. The result carries a note that AI made the comparison and a person should confirm it. With AI off the comparison is not made at all, and the result says so.
 - **Plain text does not say who typed it.** Text pasted into the web app or sent to `/api/check` carries no sign of its author. Text typed by an AI and sent that way can come out `COMPLIANT`.
 - **The exit code does not separate `REVIEW` from `COMPLIANT`.** The CLI presentation check exits 0 on both and 1 only on `DISCREPANT`. A script must read the verdict.
