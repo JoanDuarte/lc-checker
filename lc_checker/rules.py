@@ -484,7 +484,7 @@ def insurance(lc, docs):
         if "CLAUSES (A)" in req and "(A)" not in (ins.get("cover") or "").upper():
             out.append(Finding("insurance_cover", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(g)-(h); 46A",
                                f"Cover \"{ins.get('cover')}\"; 46A requires Institute Cargo Clauses (A).", "Extend cover to ICC (A)."))
-    return out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement comply.")]
+    return out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]
 
 
 def impossible_dates(lc, docs):

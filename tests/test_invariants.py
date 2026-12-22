@@ -95,6 +95,11 @@ class FramingInvariants(unittest.TestCase):
             text = (ROOT / rel).read_text()
             self.assertIn(".disclaimer", text, f"{rel}: must render report.disclaimer")
 
+    def test_demo_text_does_not_predict_the_banks_decision(self):
+        for p in [*(ROOT / "ui/src").rglob("*.tsx"), *(ROOT / "lc_checker").glob("*.py")]:
+            self.assertNotRegex(p.read_text(), r"(?i)\bbank (will|would) (refuse|reject|accept|pay)\b|\bbank disregards\b|\"Complying:",
+                                f"{p.relative_to(ROOT)}: the bank's examiner decides; say what a bank could do")
+
     def test_docs_and_code_preserve_framing_without_false_attribution(self):
         files = {"README.md": (ROOT / "README.md").read_text()}
         for p in sorted((ROOT / "docs").glob("*.md")):

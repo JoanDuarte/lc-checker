@@ -49,8 +49,8 @@ def remedy(f, deadline_days, costs):
     late = deadline_days is not None and deadline_days < 0
     fits = True if deadline_days is None or late else days <= deadline_days
     if late:
-        note = (f"Re-issue by the {who} ({took}). The presentation is already past its last day, so a waiver is "
-                "needed anyway; correcting this still leaves the buyer one reason fewer to refuse.")
+        note = (f"Re-issue by the {who} ({took}). The presentation is already past its last day, so a waiver may "
+                "be needed anyway; correcting this still leaves the buyer one reason fewer to refuse.")
     elif fits:
         note = f"Re-issue by the {who} ({took})."
     else:
@@ -95,5 +95,5 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     fix["total"] = round(fix["fees"] + fix["funding"], 2)
     return {"assumptions": c, "last_day": str(last_day), "planned_presentation": str(planned) if planned else None,
             "payable": payable, "as_is": as_is, "fix_first": fix, "exposure_per_pct": round(payable / 100, 2),
-            "refusal_risk": "A discrepant presentation turns the bank's undertaking into the applicant's option: "
+            "refusal_risk": "A presentation the bank finds discrepant turns its undertaking into the applicant's option: "
                             "on a falling market the buyer can refuse the documents instead of waiving."}
