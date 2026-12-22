@@ -31,6 +31,7 @@ RUNS = ROOT / "eval" / "claude-code-runs.json"
 RESULTS = ROOT / "eval" / "results-claude-code.md"
 MODEL = "claude-sonnet-5-5"
 EFFORT = "high"
+SYSTEM_PROMPT = "Answer only with the requested structured output."
 TIMEOUT = 900
 PRICE = {"model": "Claude Sonnet 5.5", "usd_per_mtok_in": 2.00, "usd_per_mtok_out": 10.00, "read": "2026-12-21",
          "url": "https://platform.claude.com/docs/en/about-claude/pricing"}
@@ -46,7 +47,7 @@ def request(parts, schema, raw_dir, label):
     message = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
     command = ["claude", "-p", "--model", MODEL, "--effort", EFFORT, "--input-format", "stream-json", "--output-format", "stream-json",
                "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
-               "--system-prompt", "Answer only with the requested structured output.", "--json-schema", json.dumps(schema)]
+               "--system-prompt", SYSTEM_PROMPT, "--json-schema", json.dumps(schema)]
     # An API key in the environment would move the call from the subscription to API billing.
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     with (tempfile.TemporaryDirectory() as cwd,
@@ -206,6 +207,7 @@ def report_text(runs):
         "## Method", "",
         "- Each run is the production `llm.extract` on one PDF, with its gateway request replaced by one `claude -p` request. "
         "The PDF, the prompt and the output schema are the production ones. Runs go one after another.",
+        f"- Production sends only a user message. These runs add the system prompt \"{SYSTEM_PROMPT}\"",
         "- Wall seconds cover the whole `claude` process: its start, the request, and Claude Code's own side call. "
         "A gateway request has neither the process start nor the side call.",
         "- API seconds are the `duration_api_ms` that Claude Code reports for the whole run. They can include the side call and can exceed "

@@ -27,6 +27,7 @@ The invoice has no packages field, but the model returned "big bags in 5 x 20ft 
 ## Method
 
 - Each run is the production `llm.extract` on one PDF, with its gateway request replaced by one `claude -p` request. The PDF, the prompt and the output schema are the production ones. Runs go one after another.
+- Production sends only a user message. These runs add the system prompt "Answer only with the requested structured output."
 - Wall seconds cover the whole `claude` process: its start, the request, and Claude Code's own side call. A gateway request has neither the process start nor the side call.
 - API seconds are the `duration_api_ms` that Claude Code reports for the whole run. They can include the side call and can exceed the wall time when requests overlap.
 - The side call is to `claude-haiku-5-5`, with a median of 1,524 input and 229 output tokens per run. Those tokens are not in the tables or the cost.
