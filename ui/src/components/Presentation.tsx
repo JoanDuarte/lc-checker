@@ -192,7 +192,7 @@ function Cost({ r }: { r: Report }) {
         </TableBody>
       </Table>
       <p className="border-t px-3 py-2 text-[13px] text-muted-foreground">
-        Fix first: {f.fixed} re-issued, {f.still_discrepant} still {f.still_discrepant === 1 ? "needs" : "need"} a waiver. Assumed fee {money(ccy, k.assumptions.discrepancy_fee)} per discrepant presentation,
+        Fix first: {f.fixed} re-issued, {f.still_discrepant} may still need a waiver. Assumed fee {money(ccy, k.assumptions.discrepancy_fee)} per discrepant presentation,
         {" "}{k.assumptions.waiver_days} days for a waiver. {k.refusal_risk}
       </p>
     </div>

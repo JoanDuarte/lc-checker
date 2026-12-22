@@ -311,7 +311,7 @@ def insurance_incoterm(lc, t):
                      "DELETE INSURANCE DOCUMENT FROM 46A. INSURANCE TO BE COVERED BY APPLICANT.")]
     if term in ("CIF", "CIP") and "insurance" not in lc["required_docs"]:
         return [Risk("C2 insurance-incoterm", NOTE, "45A / 46A", f"{term} sale with no insurance document required",
-                     f"{term} in 45A; 46A does not ask for insurance.", "Not a risk for payment; check the contract still obliges you to insure.")]
+                     f"{term} in 45A; 46A does not ask for insurance.", "Check the contract still obliges you to insure.")]
     return []
 
 
@@ -398,7 +398,7 @@ def fees_and_charges(lc, t):
     if not parts:
         return []
     return [Risk("C8 fees-and-charges", NOTE, "47A / 71D", "Fees the seller pays", sentence("; ".join(parts)),
-                 "Every discrepant presentation costs this fee plus the days until the buyer waives; see the cost estimate on the presentation check.")]
+                 "Each presentation the bank finds discrepant costs this fee plus the days until the buyer waives; see the cost estimate on the presentation check.")]
 
 
 def no_confirmation(lc, t):
