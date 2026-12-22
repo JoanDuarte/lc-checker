@@ -18,6 +18,7 @@ from lc_checker.parse import doc_kind, parse_document
 from lc_checker.web import Handler
 from tests.test_rules import corrected, load
 
+ROOT = Path(__file__).resolve().parent.parent
 BL, INVOICE, PACKING = "02_bill_of_lading.txt", "01_commercial_invoice.txt", "05_packing_list.txt"
 NO_TITLE = "Forwarded by the agent\nplease see below\nregards\n"
 PACKED = "Description: High grade lead/silver ore in big bags"
@@ -162,6 +163,16 @@ class GoodsComparison(AiReadTest):
         r, model = self.compare(amendments=[PENDING])
         self.assertEqual(model.call_count, 2)
         self.assertComparedByAi(r)
+
+    def test_web_app_recognises_the_note_it_moves_next_to_the_verdict(self):
+        phrase = re.search(r'AI_COMPARED_GOODS = "([^"]+)"', (ROOT / "ui" / "src" / "components" / "Presentation.tsx").read_text())
+        assert phrase, "Presentation.tsx no longer says which note goes next to the verdict"
+        r, _ = self.compare()
+        self.assertEqual([n for n in r["notes"] if phrase[1] in n], goods_notes(r))
+        rules_only, _ = self.compare(use_llm=False)
+        self.assertEqual([n for n in rules_only["notes"] if phrase[1] in n], [])
+        bundle = "".join(p.read_text() for p in (ROOT / "lc_checker" / "static" / "assets").glob("*.js"))
+        self.assertIn(phrase[1], bundle)
 
     def test_rules_only_keeps_its_own_note(self):
         r, model = self.compare(use_llm=False)
