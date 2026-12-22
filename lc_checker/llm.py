@@ -185,7 +185,23 @@ def extract(text=None, pdf_bytes=None):
     doc["raw"] = layer or ""
     doc["text_layer"] = bool(squash(layer))
     doc["provenance"] = provenance
+    doc["read_by_ai"] = True
     return doc
+
+
+def check_ai_read(docs, typed_by_ai=False):
+    read = [d for d in docs if d.get("read_by_ai")]
+    if typed_by_ai:
+        document = "All"
+        source = "The credit and documents reached this check as text typed by an AI client."
+    elif read:
+        document = ", ".join(dict.fromkeys(name(d.get("kind")) for d in read))
+        source = f"An AI model read {len(read)} of {len(docs)} documents."
+    else:
+        return []
+    return [Finding("ai_read", REVIEW, document, "AI extraction",
+                    f"{source} An AI can misread a page or follow text hidden in it, so a person must confirm the values.",
+                    "Compare each value with the original document before presenting.")]
 
 
 def check_provenance(docs):
@@ -211,10 +227,14 @@ def check_provenance(docs):
     return out
 
 
+def descriptions_to_compare(docs):
+    return [(doc_label(d, docs), d["description"]) for d in docs
+            if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")]
+
+
 def compare_descriptions(lc, docs):
     """UCP 600 Art. 14(e): non-invoice documents may describe goods in general terms, but must not conflict."""
-    others = [(doc_label(d, docs), d["description"]) for d in docs
-              if d.get("description") and d["kind"] not in ("commercial_invoice", "cover_letter")]
+    others = descriptions_to_compare(docs)
     if not others:
         return []
     prompt = (

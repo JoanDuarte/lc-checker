@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Download } from "lucide-react"
+import { Download, TriangleAlert } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -8,6 +9,7 @@ import { findingsFor, getSample, KIND, money, post, type Doc, type FileIn, type 
 import { Article, Code, FileDrop, FileRow, SeverityBadge, Verdict, type Tone } from "./common"
 import { DocumentView } from "./DocumentView"
 
+const AI_COMPARED_GOODS = "was made by AI"
 const VERDICT: Record<string, [Tone, string]> = {
   DISCREPANT: ["discrepancy", "Discrepant: the bank will refuse this presentation"],
   REVIEW: ["review", "To review: wording the rules could not settle"],
@@ -81,7 +83,10 @@ export function Presentation() {
 function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => void; onRerun: () => void; busy: boolean }) {
   const [filter, setFilter] = useState<Severity>(r.counts.discrepancy ? "discrepancy" : r.counts.review ? "review" : "ok")
   const [open, setOpen] = useState<Doc | null>(null)
-  const [tone, title] = VERDICT[r.verdict]
+  const [tone, verdictTitle] = VERDICT[r.verdict]
+  const title = r.verdict === "REVIEW" && r.findings.some((f) => f.rule === "ai_read")
+    ? "To review: an AI read the documents, a person must confirm" : verdictTitle
+  const besideVerdict = r.notes.filter((n) => r.verdict === "COMPLIANT" && n.includes(AI_COMPARED_GOODS))
   const c = r.counts
   const exportJson = () => {
     const a = document.createElement("a")
@@ -137,6 +142,9 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
             <Verdict tone={tone} title={title}>
               {plural(c.discrepancy, "discrepancy")} · {c.review} to review · {plural(c.ok, "check")} passed
             </Verdict>
+            {besideVerdict.map((n) => (
+              <Alert key={n} variant="review"><TriangleAlert aria-hidden /><AlertDescription className="text-[13px] text-current">{n}</AlertDescription></Alert>
+            ))}
             {r.cost.as_is && <Cost r={r} />}
             <div className="flex flex-wrap items-center gap-2 border-b pb-3">
               {([["discrepancy", "Discrepancies"], ["review", "To review"], ["ok", "Passed"]] as const).map(([k, l]) => (
@@ -147,7 +155,7 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
             </div>
             {r.findings.filter((f) => f.severity === filter).map((f, i) => <FindingCard key={i} f={f} />)}
             {!r.findings.some((f) => f.severity === filter) && <p className="text-[13px] text-muted-foreground">Nothing here.</p>}
-            {r.notes.map((n) => <p key={n} className="text-[13px] text-muted-foreground">{n}</p>)}
+            {r.notes.filter((n) => !besideVerdict.includes(n)).map((n) => <p key={n} className="text-[13px] text-muted-foreground">{n}</p>)}
             <p className="border-t pt-3 text-[13px] text-muted-foreground">{r.disclaimer}</p>
           </CardContent>
         </Card>

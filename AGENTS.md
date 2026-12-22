@@ -16,6 +16,8 @@ Run `.github/workflows/ci.yml` checks locally. After changing `lc_checker/` or `
 | Lint, types, unit tests, UI, Worker, Docker | `.github/workflows/ci.yml` |
 | Rule count (`20`) sync | `tests/test_hardening.py::RuleCount` |
 | Eval sync, live doc numbers, no hardcoded test counts | `tests/test_eval.py::Evaluation` |
+| Eval floor: all-case precision and recall, case count | `tests/test_eval.py` |
+| AI-read values: at most `REVIEW` | `tests/test_ai_read.py`, `tests/test_ai_traps.py` |
 | `DISCLAIMER`, framing, no false attribution | `tests/test_invariants.py::FramingInvariants` |
 | Doc links, anchors, no HTML comments | `tests/test_invariants.py::DocLinkInvariants` |
 | Fail-closed `/mcp` and OIDC checks | `tests/test_remote.py`, `tests/test_hardening.py` |

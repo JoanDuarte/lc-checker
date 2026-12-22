@@ -29,9 +29,11 @@ TOOLS = [
      "run": lambda a: apply_amendments(a["mt700"], a["amendments"])},
     {"name": "check_presentation",
      "description": "Check a presentation (invoice, B/L, certificates, packing list, insurance, cover letter as text) against an MT700, "
-                    f"optionally amended: {len(RULES)} UCP 600 / ISBP 821 rules, a remedy per discrepancy and the cost of presenting as-is vs fixing first.",
+                    f"optionally amended: {len(RULES)} UCP 600 / ISBP 821 rules, a remedy per discrepancy and the cost of presenting as-is vs fixing first. "
+                    "The result is at most REVIEW, never COMPLIANT, because an AI typed the text: a person must confirm the values against the originals.",
      "inputSchema": {"type": "object", "properties": {"mt700": TEXT, "documents": DOCS, "amendments": MT707S}, "required": ["mt700", "documents"]},
-     "run": lambda a: check(a["mt700"], [(d["name"], d["content"]) for d in a["documents"]], use_llm=False, amendments=a.get("amendments"))},
+     "run": lambda a: check(a["mt700"], [(d["name"], d["content"]) for d in a["documents"]], use_llm=False,
+                            amendments=a.get("amendments"), typed_by_ai=True)},
 ]
 
 

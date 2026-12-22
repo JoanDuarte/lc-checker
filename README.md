@@ -76,6 +76,10 @@ After shipment, lc-checker reads the MT700, any MT707s and the documents, and re
 
 With PDFs and scans, the optional AI extraction quotes the page, and anything it can't verify against the text is marked amber ([docs/ai-extraction.md](docs/ai-extraction.md)).
 
+**An AI reading always needs a person.** When an AI extracted the values of any document, the result is at most `REVIEW` and a person confirms those values against the original. A discrepancy in the extracted values still comes out `DISCREPANT`. Text hidden in a PDF can hide one, and the result is then `REVIEW`. With text documents only the goods comparison uses AI, so that result can be `COMPLIANT`, with a note that a person should confirm the comparison ([limits](docs/ai-extraction.md#limits)).
+
+Reading one document took a median of 11.0 seconds and about USD 0.029. The cost is an estimate from list prices. Both come from 11 runs on 7 synthetic documents with `claude-sonnet-5-5` through headless Claude Code on 2026-12-21 ([eval/results-claude-code.md](eval/results-claude-code.md)).
+
 ## 4. Fix first, or present as-is?
 
 Each verdict comes with the cost of both options: bank fees, couriers, and the cost of funds for the days the money is late.
