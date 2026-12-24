@@ -93,8 +93,8 @@ def main(write=True):
         "",
         f"Cases: {totals['cases']} regular cases ({totals['planted_cases']} planted, {totals['trap_cases']} traps, "
         f"{totals['clean_cases']} clean) plus {hard['hard_cases']} hard cases written after the first run to show where the rules stop "
-        f"({hard['right']} of {hard['hard_cases']} handled; see `eval/hard.json`). What it misses: an insurance cover note and an "
-        "unsigned invoice, which it lets through (no rule checks the document type or signatures).",
+        f"({hard['right']} of {hard['hard_cases']} handled; see `eval/hard.json`). What it misses: an unsigned "
+        "invoice. It shows the clause that asks for the signature for review and flags no discrepancy, because no rule judges signatures.",
         "",
         "**First run (before fixes): precision 96.8%, recall 100%, 68/70 cases exact.** The two false alarms were real bugs, "
         "both fixed: insurance cover was priced on the amount drawn instead of the CIF value (Art. 28(f)(ii)), and "

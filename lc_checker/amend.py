@@ -8,7 +8,7 @@ comply only with the amended credit counts as acceptance (Art. 10(c)).
 import math
 import re
 
-from .parse import mt700_tags, parse_mt700, parse_swift_amount, split_items
+from .parse import mt700_tags, parse_mt700, parse_swift_amount, split_items, tag_blocks
 
 ACCEPTED, REJECTED, PENDING = "accepted", "rejected", "pending"
 
@@ -164,3 +164,27 @@ def apply_amendments(lc_text, mt707_texts):
         "log": log,
         "warnings": warnings,
     }
+
+
+def left_out(text, amendment):
+    """(field, item) of the 46A and 47A text that applying the amendments does not read: a block that a later one replaces,
+    or an amendment's text under the tag of the credit or with no /ADD/ code."""
+    blocks, out = tag_blocks(text), []
+    last = {tag: i for i, (tag, _) in enumerate(blocks)}
+    for i, (tag, value) in enumerate(blocks):
+        if amendment and tag in NARRATIVE and i == last[tag]:
+            value = re.split(r"(?m)^/(?:ADD|DELETE|REPALL)/", value)[0]
+        elif not amendment and i == last[tag]:
+            continue
+        if NARRATIVE.get(tag, tag) in ("46A", "47A"):
+            out += [(NARRATIVE.get(tag, tag), item) for item in split_items(value)]
+    return out
+
+
+def unread_clauses(lc_text, mt707_texts):
+    """What left_out finds for the credit in force, and for the credit if pending amendments are accepted.
+    It changes no rule: a signature it mentions still goes to a person."""
+    amendments = [parse_mt707(x) for x in mt707_texts]
+    found = {status: [c for a in amendments if a["status"] == status for c in left_out(a["raw"], True)] for status in (ACCEPTED, PENDING)}
+    in_force = left_out(lc_text, False) + found[ACCEPTED]
+    return in_force, in_force + found[PENDING]

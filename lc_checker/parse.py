@@ -33,23 +33,32 @@ def parse_swift_amount(s):
     return m.group(1), amount
 
 
-def mt700_tags(text):
-    """Return {tag: value} for ':TAG:value' blocks, keeping multi-line values."""
-    tags, cur = {}, None
+def tag_blocks(text):
+    """Every ':TAG:value' block as (tag, value), in order, keeping multi-line values."""
+    blocks = []
     for line in text.splitlines():
         m = re.match(r"^:(\d{2}[A-Z]?):(.*)$", line.strip())
         if m:
-            cur = m.group(1)
-            tags[cur] = [m.group(2).strip()]
-        elif cur and line.strip():
-            tags[cur].append(line.strip())
-    return {tag: "\n".join(lines) for tag, lines in tags.items()}
+            blocks.append((m.group(1), [m.group(2).strip()]))
+        elif blocks and line.strip():
+            blocks[-1][1].append(line.strip())
+    return [(tag, "\n".join(lines)) for tag, lines in blocks]
+
+
+def mt700_tags(text):
+    """{tag: value}. The last block wins when a tag appears twice."""
+    return dict(tag_blocks(text))
 
 
 def split_items(block):
     """46A/47A list items start with '+' (SWIFT convention)."""
     items = re.split(r"(?m)^\s*\+", "\n" + block)
     return [" ".join(i.split()) for i in items if i.strip()]
+
+
+def clauses(text):
+    """Every (field, item) of 46A and 47A, from each block when a field appears twice."""
+    return [(f, item) for f in ("46A", "47A") for tag, value in tag_blocks(text) if tag == f for item in split_items(value)]
 
 
 DOC_KEYWORDS = [
@@ -81,6 +90,17 @@ def classify(text):
     return min(hits)[2] if hits else None
 
 
+ANOTHER_PAPER = re.compile(r"\b(?:CERTIFICATES?|STATEMENTS?|DECLARATIONS?|LETTERS?|RECEIPTS?|REPORTS?|ADVICES?|NOTES?|FORMS?|SURVEYS?|DRAFTS?|CONTRACTS?|AGREEMENTS?"
+                           r"|ORDERS?|AMENDMENTS?|MESSAGES?|COPY OF|STATING|CERTIFYING|CONFIRMING|SHOWING|THAT)\b")
+
+
+def kinds_named(text):
+    """The kinds a clause names, in order. None at all when another paper comes first: it may be that one the clause is about."""
+    up = text.upper()
+    found = sorted((min(up.find(w) for w in words if w in up), kind) for kind, words in DOC_KEYWORDS if any(w in up for w in words))
+    return [] if found and ANOTHER_PAPER.search(up[:found[0][0]]) else [kind for _, kind in found]
+
+
 def originals_required(item):
     """How many originals a 46A item asks for (None if it doesn't say)."""
     up = item.upper()
@@ -107,7 +127,7 @@ def parse_mt700(text):
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
     seen = {}
-    for tag, value in re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):(.*)$", text):
+    for tag, value in re.findall(r"(?m)^[^\S\n]*:(\d{2}[A-Z]?):(.*)$", text):
         seen.setdefault(tag, set()).add(value.strip())
     dups = sorted(tag for tag in PARSED_TAGS if len(seen.get(tag, ())) > 1)
     if dups:
@@ -157,6 +177,7 @@ def parse_mt700(text):
         "quantity_tol": float(qty.group(3)) / 100 if qty_val is not None and qty else None,
         "required_docs": required,
         "conditions": split_items(t.get("47A", "")),
+        "clauses": clauses(text),
         "presentation_days": presentation_days,
     }
 
@@ -201,6 +222,9 @@ NUMBER_FIELDS = ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross
                  "originals", "packages", "moisture", "price")
 DATE_FIELDS = ("date", "on_board_date", "presentation_date")
 
+COVER_NOTE = re.compile(r"\bCOVER[- ]?NOTES?\b")
+COVERING_LETTER = re.compile(r"\b(?:ENCLOSE|ENCLOSED|ENCLOSING|ATTACHED|PLEASE FIND|WE PRESENT|DEAR|PRESENTATION DATE)\b|(?m:^[^\S\n]*(?:TO|DOCUMENTS) ?:)")
+INSURES = re.compile(r"\b(?:INSURED|INSURERS?|ASSURED|UNDERWRITERS?)\b")
 TITLE_KINDS = [("cover_letter", ["COVER LETTER", "PRESENTATION OF DOCUMENTS"])] + DOC_KEYWORDS
 
 
@@ -208,7 +232,32 @@ def doc_kind(text):
     """Classify a presented document by its first few non-empty lines (its title)."""
     head = "\n".join([l for l in text.splitlines() if l.strip()][:3]).upper()
     hits = [(head.find(w), i, kind) for i, (kind, words) in enumerate(TITLE_KINDS) for w in words if w in head]
-    return min(hits)[2] if hits else None
+    if hits:
+        return min(hits)[2]
+    if COVER_NOTE.search(head) and INSURES.search(text.upper()) and not COVERING_LETTER.search(text.upper()):
+        return "insurance"
+    return None
+
+
+INSURANCE_TYPE = re.compile(rf"{COVER_NOTE.pattern}|\b(?:CERTIFICATES?|POLIC(?:Y|IES)|DECLARATIONS?)\b")
+REFERS = r"\b(?:UNDER|REPLAC\w*|SUPERSED\w*|CANCEL\w*|PURSUANT|SUBJECT|PENDING|PER|NOT|LIEU|IS|ARE|WILL|HEREBY)\b"
+NOT_A_TITLE = re.compile(rf"{REFERS}|:|\b(?:THIS|WE|THE|IT|IN|NO)\b")
+TITLE_LINES = 10
+
+
+def cover_note(text):
+    """(line, is it the title?) of the first "cover note" in an insurance document, or (None, False).
+    It is the title when no line above names another type and its own line names no other type and refers to nothing."""
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    for line in lines[:TITLE_LINES]:
+        kind = INSURANCE_TYPE.search(line.upper())
+        if not kind or NOT_A_TITLE.search(line.upper()[:kind.start()]):
+            continue
+        rest = re.sub(r"\([^()]*\)", "", line.upper()[kind.end():])
+        if COVER_NOTE.match(kind[0]) and not re.search(REFERS, rest) and not INSURANCE_TYPE.search(rest):
+            return line, True
+        break
+    return next((line for line in lines if COVER_NOTE.search(line.upper())), None), False
 
 
 def parse_number(s):

@@ -8,14 +8,14 @@ Evaluation, security, setup, architecture, and observability behind the [README]
 
 | | rules only |
 |---|---|
-| Cases exactly right | **71 of 73** (70 of 70 without the hard cases) |
-| Precision / recall | 100.0% / 96.8% |
+| Cases exactly right | **72 of 73** (70 of 70 without the hard cases) |
+| Precision / recall | 100.0% / 98.4% |
 | Traps with no false alarm | 12 of 12 |
 | First run, before fixes | 68 of 70 (two real bugs fixed) |
 
-It lets an insurance cover note and an unsigned invoice through. A misspelt port ("Shangai") goes to review, because ISBP 821 A23 does not treat a typing error that leaves the meaning unchanged as a discrepancy. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
+It does not flag an unsigned invoice: it shows the clause that asks for the signature and leaves the decision to a person. A misspelt port ("Shangai") goes to review, because ISBP 821 A23 does not treat a typing error that leaves the meaning unchanged as a discrepancy. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
 
-CI holds a floor under all cases, hard ones included: precision 61/61 and recall 61/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
+CI holds a floor under all cases, hard ones included: precision 62/62 and recall 62/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
 
 In two recorded runs on the sample documents, the optional AI path read every field right and raised one false alarm each time ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
 
@@ -117,9 +117,36 @@ Every request emits one JSON log line (`lc_checker/obs.py`) and, on Cloudflare, 
 - **Pre-check, not a legal opinion.** The bank's examiner decides.
 - **Semi-structured text.** The text parser expects `Label: value` lines; scans need the optional AI path and human review in the document view.
 - **MT700 and MT707 only.** No ISP98, URR 725, eUCP, or LOI checks.
-- **20 presentation rules, not all of UCP 600.** Signatures, non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
+- **20 presentation rules, not all of UCP 600.** Non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
+- **Signatures are never judged.** When 46A or 47A has one of the [signature words](#signature-words), the result is at least `REVIEW`, also when the clause asks for nothing ("signatures may be stamped"). The report shows the clause and the lines of the document that have a signature word. It does not say whether a signature is asked for, is there, or is missing.
+  - A 46A clause points to the first of the documents this tool reads that it names, a 47A clause to all of them. A clause is shown as "Document not clear" when it names none, speaks of documents in general, or names another paper first (a statement, a certificate of origin).
+  - A signature that is an image, and the signatures Art. 20 and Art. 28(a) require when the credit mentions none, are not reported.
+- **Insurance document type.** Only "cover note" is looked for, in English. In the title it is a discrepancy, or `review` when the credit itself mentions cover notes without excluding them. Elsewhere in the insurance document it is `review`. Other types, and who issued the document, are not checked.
 - **Port typos.** Only a one-letter difference in a name of 5 or more letters goes to review. The port list (`lc_checker/ports.py`, from the World Port Index) is not complete, so a real port missing from it and one letter away from the credit's port comes out as `review` instead of a discrepancy.
 - **Keyword clause matching.** Clean B/Ls and soft clauses rely on wording patterns; unusual drafting can slip through.
 - **AI readings.** Hidden text, AI-typed plain text and exit codes have their own limits: [ai-extraction.md](ai-extraction.md#limits).
 - **Default cost assumptions.** Fees come from 47A when present; courier, cost of funds, and waiver days are defaults to replace with your bank's.
 - **Synthetic samples.** Built to exercise rules, not taken from real trades.
+
+### Signature words
+
+This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is the limit of the signature review. A clause that asks for a signature in other words goes through without one.
+
+| | Found |
+|---|---|
+| Words | sign, signs, signer, signing, signed, signature, signatory, signatories, and any longer word that contains "signed", "signing", "signat" or "autograph" (unsigned, countersigned, undersigned, "dulysigned"), apart from the known gap below; countersign, co-sign, e-sign, DocuSign |
+| Abbreviations | sgd (alone or joined to a number: SGD80, 150SGD, SGD15DEC2026, SGD50K), sig, sigs, sigd, signd, sgnd, sgned, signat. |
+| Typing and scanning errors | one wrong, missing, extra or swapped letter in signed, signing or unsigned; two in signature(s), signatory, signatories or countersigned. A digit or symbol that looks like a letter counts as that letter (S1GNED, 5IGNATURE) |
+| Broken words | a space, a hyphen or a line end inside signed, signature or signatory (SIGNA TURE, S I G N E D) |
+
+**Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" joined to other letters (SGDBY, INVOICESGD) or split (S.G.D.) is not recognised.
+
+**Known gap: joined words.** A signature word run together with another word can be missed, with or without a symbol between them. If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Examples, not a complete list:
+
+- Short words joined by `|`, `!` or `$`: SIGN!STAMP, COPIES|SIGN|DATE, SGD$150.
+- Any signature word after one like consignee, assigned or design: CONSIGNEE|SIGNED, CONSIGNEESIGNED.
+- After "con" as a separate word, CON SIGNED is read as a broken "consigned".
+
+**SGD counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a 46A or 47A clause that writes Singapore dollars as "SGD" gets a review it may not need. "S$150" and "Singapore dollars" in words do not.
+
+**A cap on typing errors.** One request compares at most 5,000 different misspelled words with this list, over the credit, the amendments and the documents together. Past that, a word with nearly the same letters counts as found unless it was already compared and ruled out. When 46A or 47A has such a word, the result is at least `REVIEW`.

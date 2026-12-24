@@ -7,7 +7,8 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import DOC_NAMES, norm, port_matches, port_misspelled
+from .parse import COVER_NOTE, DOC_NAMES, cover_note, kinds_named, norm, port_matches, port_misspelled
+from .signature_words import excerpt, signature_mentions
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -53,11 +54,14 @@ def name(kind):
     return DOC_NAMES.get(kind, kind or "unknown")
 
 
-def doc_label(d, docs):
+def label_among(d, same_kind):
+    """The kind of a document, with its file name when there are more of that kind."""
     base = name(d.get("kind"))
-    if sum(x.get("kind") == d.get("kind") for x in docs) > 1 and d.get("name"):
-        return f"{base} ({d['name']})"
-    return base
+    return f"{base} ({d['name']})" if same_kind > 1 and d.get("name") else base
+
+
+def doc_label(d, docs):
+    return label_among(d, sum(x.get("kind") == d.get("kind") for x in docs))
 
 
 def shipment_dates(docs):
@@ -67,6 +71,73 @@ def shipment_dates(docs):
 def presentation_dates(docs):
     return [d["presentation_date"] for d in by_kind(docs).get("cover_letter", ()) if d.get("presentation_date")]
 
+
+def scanned(d):
+    """A document read by the model from an image: there is no page text to search for what is (not) on it."""
+    return d.get("text_layer") is False
+
+
+DOCUMENTS_IN_GENERAL = re.compile(r"\bDOCUMENTS\b|\b(?:EACH|EVERY|ANY|NO) DOCUMENT\b")
+CLAUSES_SHOWN, LINES_SHOWN = 20, 3
+
+
+def lines_about_signatures(docs, compared):
+    """What the text of these documents, all of one kind, has on signatures, as a fact about the text and never about the document."""
+    lines, owner = [], []
+    for i, d in enumerate(docs):
+        if not scanned(d):
+            for line in (d.get("raw") or "").splitlines():
+                lines.append(" ".join(line.split()))
+                owner.append(i)
+    found: dict[int, list[str]] = {}
+    for i, line, place in signature_mentions(lines, compared):
+        found.setdefault(owner[i], []).append(f"\"{excerpt(line, place, 110)}\"")
+    out = []
+    for i, d in enumerate(docs):
+        what, on_it = label_among(d, len(docs)), found.get(i, [])
+        what = what[0].lower() + what[1:]
+        if scanned(d):
+            out.append(f"The {what} is a scan with no text to search.")
+        elif not on_it:
+            out.append(f"No line in the text of the {what} has a signature word.")
+        else:
+            more = f" and {len(on_it) - LINES_SHOWN} more" if len(on_it) > LINES_SHOWN else ""
+            out.append(f"Lines with a signature word in the text of the {what}: {', '.join(on_it[:LINES_SHOWN])}{more}.")
+    return " ".join(out)
+
+
+def signatures(lc, docs):
+    """One review per clause of 46A or 47A with a signature word. A person judges what it asks for and what the originals show."""
+    out = []
+    clauses = list(dict.fromkeys(lc["clauses"] + lc.get("unread", [])))
+    compared = lc.get("compared", {})
+    asked = [(clauses[i][0], text, place) for i, text, place in signature_mentions([text.rstrip(" .") for _, text in clauses], compared)]
+    if not asked:
+        return []
+    have, on_document = by_kind(docs), {}
+    for field, text, place in asked[:CLAUSES_SHOWN]:
+        named = kinds_named(text)
+        if not named or DOCUMENTS_IN_GENERAL.search(text.upper()):
+            where, document = "The clause does not make clear which document it is about.", "Document not clear"
+        else:
+            # A 46A item calls for one document, the first it names. The others are details to show on it.
+            look, also = (named[:1], named[1:]) if field == "46A" else (named, [])
+            document = ", ".join(map(name, look))
+            for kind in look:
+                if kind not in on_document:
+                    on_document[kind] = lines_about_signatures(have[kind], compared) if kind in have else f"The presentation has no {name(kind).lower()}."
+            where = " ".join(on_document[kind] for kind in look)
+            if also:
+                where += f" The clause also names: {', '.join(map(name, also)).lower()}."
+        out.append(Finding("signature_mention", REVIEW, document, f"{field}; UCP 600 Art. 3, 14(a)",
+                           f"{field} mentions a signature: \"{excerpt(text, place, 300)}\". {where}",
+                           "Read the clause and look at the original. This check does not judge signatures."))
+    if len(asked) > CLAUSES_SHOWN:
+        out.append(Finding("signature_mention", REVIEW, "Document not clear", "46A, 47A; UCP 600 Art. 3, 14(a)",
+                           f"{len(asked) - CLAUSES_SHOWN} more clauses mention a signature.", "Read every clause of 46A and 47A."))
+    return out
+
+
 def required_documents(lc, docs):
     have = by_kind(docs)
     out = []
@@ -75,7 +146,7 @@ def required_documents(lc, docs):
             out.append(Finding("required_document", DISCREPANCY, name(kind), "UCP 600 Art. 14(a), 46A",
                                f"The credit requires: {req['text']}. No such document was presented.",
                                f"Obtain and present the {name(kind).lower()}."))
-    return out or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)", "Every document listed in 46A was presented.")]
+    return (out or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)", "Every document listed in 46A was presented.")]) + signatures(lc, docs)
 
 
 def originals(lc, docs):
@@ -307,11 +378,6 @@ def credit_number(lc, docs):
     return [Finding("credit_number", OK, "All", "47A", f"Every document shows credit number {lc['lc_number']}.")]
 
 
-def scanned(d):
-    """A document read by the model from an image: there is no page text to search for what is (not) on it."""
-    return d.get("text_layer") is False
-
-
 def invoice_references(lc, docs):
     """46A invoice clause 'showing contract number and B/L date'."""
     invs = by_kind(docs).get("commercial_invoice", ())
@@ -445,6 +511,35 @@ def bill_of_lading(lc, docs):
     return [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", ", ".join(checked).capitalize() + ".")] + unchecked
 
 
+COVER_NOTES_EXCLUDED = re.compile(r"\b(?:NO|NOT|EXCEPT|EXCLUDING|OTHER THAN)\b[^.;]{0,30}\bCOVER[- ]?NOTES?\b"
+                                  r"|\bCOVER[- ]?NOTES?\b[^.;]{0,40}\b(?:NOT|UNACCEPTABLE|PROHIBITED|EXCLUDED)\b")
+
+
+def insurance_type(lc, certs):
+    """Art. 28(c): a cover note is not accepted. Only the title settles it. certs are all the insurance documents."""
+    out = []
+
+    def add(severity, found, fix=""):
+        out.append(Finding("insurance_document_type", severity, "Insurance certificate", "UCP 600 Art. 28(c); 46A", found, fix))
+    credit = [text.upper() for _, text in lc["clauses"] if COVER_NOTE.search(text.upper())]
+    may_accept = credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit)
+    for d in certs:
+        line, is_title = (None, False) if scanned(d) else cover_note(d.get("raw") or "")
+        what = label_among(d, len(certs))
+        if scanned(d):
+            add(NOT_CHECKED, "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
+        elif line and not is_title:
+            add(REVIEW, f"{what}: \"{line[:200]}\" mentions a cover note, outside a title that settles what the document is.",
+                "Check the original. Art. 28(c) does not accept cover notes.")
+        elif line and may_accept:
+            add(REVIEW, f"{what}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes, but this credit mentions them.",
+                "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
+        elif line:
+            add(DISCREPANCY, f"{what}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes.",
+                "Ask the insurer to issue a policy, a certificate or a declaration under an open cover.")
+    return out
+
+
 def insurance(lc, docs):
     certs = by_kind(docs).get("insurance", ())
     if not certs:
@@ -489,7 +584,10 @@ def insurance(lc, docs):
         if "CLAUSES (A)" in req and "(A)" not in (ins.get("cover") or "").upper():
             out.append(Finding("insurance_cover", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(g)-(h); 46A",
                                f"Cover \"{ins.get('cover')}\"; 46A requires Institute Cargo Clauses (A).", "Extend cover to ICC (A)."))
-    return out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]
+    types = insurance_type(lc, certs)
+    unchecked = [f for f in types if f.severity == NOT_CHECKED]
+    out += [f for f in types if f.severity != NOT_CHECKED]
+    return (out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]) + unchecked
 
 
 def impossible_dates(lc, docs):

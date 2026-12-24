@@ -97,7 +97,7 @@ Fixing first is dearer and still needs a waiver, because re-issuing a document c
 
 ## Engineering
 
-`python eval/run.py` gets **71 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 2 misses are hard cases written to show where the rules stop.
+`python eval/run.py` gets **72 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the miss is a hard case, an unsigned invoice, which the tool sends to a person and does not flag.
 The public demo was attacked deliberately after it went live: nested JSON that killed the Worker, quadratic parsing, `Infinity`, impossible dates, no rate limit; each is fixed and has a test.
 Python 3.10+, standard library only; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
@@ -120,6 +120,8 @@ Built with Claude Code: nearly every commit carries a `Co-Authored-By: Claude` t
 - **20 presentation rules, not all of UCP 600**, MT700/MT707 only (no ISP98, URR 725 or eUCP), and clauses are recognised by keyword.
 - **Text input is semi-structured** (`Label: value`); scans need the optional AI path. The samples are synthetic and the cost figures are defaults to replace with your bank's.
 - **Port typos:** only a one-letter difference in a name of 5 or more letters goes to `review`, and the port list behind it is not complete.
+- **Signatures are never judged.** When 46A or 47A mentions one, the result is at least `REVIEW`: it shows the clause, the document to look at when the clause makes it clear, and the lines on it about a signature. A person decides. The words it knows are a [closed list](docs/engineering.md#signature-words), in English. "SGD" counts as "signed", so a clause that writes Singapore dollars as "SGD" gets an extra review. **Known gap:** a signature word run together with another word can be missed (SIGN!STAMP, SGD$150, CONSIGNEE|SIGNED, CONSIGNEESIGNED; not a complete list), so the credit can come out `COMPLIANT`.
+- **Insurance document type:** only cover notes are looked for. One in the title is a discrepancy, one mentioned elsewhere in the document is `review`.
 - Full list in [docs/engineering.md](docs/engineering.md#honest-limits).
 
 ## Reference: the 20 presentation checks
@@ -128,7 +130,7 @@ Each check returns `discrepancy`, `review`, `not_checked` (input missing; it nev
 
 | # | Check | What it compares | Reference |
 |---|---|---|---|
-| 1 | Required documents | Every document listed in 46A is presented | Art. 14(a); 46A |
+| 1 | Required documents | Every document listed in 46A is presented. A clause that mentions a signature is shown for `review` | Art. 3, 14(a); 46A, 47A |
 | 2 | Originals | Number of originals vs. what 46A asks for (e.g. full set 3/3 B/L) | Art. 17; ISBP 821 A |
 | 3 | Expiry | Presentation date on or before the expiry date (31D) | Art. 6(d)–(e) |
 | 4 | Presentation period | Days from shipment to presentation vs. field 48 (21 days by default) | Art. 14(c); 48 |
@@ -141,7 +143,7 @@ Each check returns `discrepancy`, `review`, `not_checked` (input missing; it nev
 | 11 | Invoice description | Invoice goods description corresponds to 45A | Art. 18(c); ISBP 821 C |
 | 12 | Data consistency | Weights (wet and dry), packages, containers, seals and marks agree across documents | Art. 14(d); ISBP 821 A |
 | 13 | Bill of lading | To order and freight prepaid when 46A requires it; no clause on the goods' condition | Art. 20, 27; ISBP 821 E |
-| 14 | Insurance | Credit currency, ≥110% of CIF value (or the 46A %), dated by shipment, endorsed, ICC (A) | Art. 28 |
+| 14 | Insurance | Not a cover note; credit currency, ≥110% of CIF value (or the 46A %), dated by shipment, endorsed, ICC (A) | Art. 28 |
 | 15 | Credit number | Every document shows the credit number when 47A asks | 47A; Art. 14(d) |
 | 16 | Invoice references | Contract number and B/L date on the invoice when 46A asks | 46A; Art. 14(d) |
 | 17 | Notify party | B/L notify party matches the credit | 46A; Art. 14(d) |

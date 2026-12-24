@@ -128,9 +128,11 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
               {r.documents.map((d) => {
                 const bad = findingsFor(r, d).filter((f) => f.severity === "discrepancy").length
                 const rev = findingsFor(r, d).filter((f) => f.severity === "review").length
+                const unchecked = findingsFor(r, d).some((f) => f.severity === "not_checked")
                 return (
                   <FileRow key={d.name} tag={KIND[d.kind]?.[0] ?? "DOC"} name={d.name} onClick={() => setOpen(d)}>
-                    {bad ? <Badge variant="discrepancy">{bad}</Badge> : rev ? <Badge variant="review">{rev}</Badge> : <span className="text-muted-foreground">ok</span>}
+                    {bad ? <Badge variant="discrepancy">{bad}</Badge> : rev ? <Badge variant="review">{rev}</Badge>
+                      : unchecked ? <Badge variant="outline">Not checked</Badge> : <span className="text-muted-foreground">ok</span>}
                   </FileRow>
                 )
               })}
@@ -140,20 +142,21 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
         <Card className="min-w-0 flex-[999_1_560px] max-md:order-first">
           <CardContent className="flex flex-col gap-4">
             <Verdict tone={tone} title={title}>
-              {plural(c.discrepancy, "discrepancy")} · {c.review} to review · {plural(c.ok, "check")} passed
+              {plural(c.discrepancy, "discrepancy")} · {c.review} to review · {c.not_checked > 0 && `${c.not_checked} not checked · `}{plural(c.ok, "check")} passed
             </Verdict>
             {besideVerdict.map((n) => (
               <Alert key={n} variant="review"><TriangleAlert aria-hidden /><AlertDescription className="text-[13px] text-current">{n}</AlertDescription></Alert>
             ))}
             {r.cost.as_is && <Cost r={r} />}
             <div className="flex flex-wrap items-center gap-2 border-b pb-3">
-              {([["discrepancy", "Discrepancies"], ["review", "To review"], ["ok", "Passed"]] as const).map(([k, l]) => (
+              {([["discrepancy", "Discrepancies"], ["review", "To review"], ["not_checked", "Not checked"], ["ok", "Passed"]] as const)
+                .filter(([k]) => k !== "not_checked" || c.not_checked > 0).map(([k, l]) => (
                 <Button key={k} size="sm" variant={filter === k ? "secondary" : "ghost"} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l} {c[k]}</Button>
               ))}
               <span className="flex-1" />
               <Badge variant="outline">{r.mode}</Badge>
             </div>
-            {r.findings.filter((f) => f.severity === filter).map((f, i) => <FindingCard key={i} f={f} />)}
+            {r.findings.filter((f) => f.severity === filter).map((f, i) => <FindingCard key={i} f={f} ccy={r.lc.currency} />)}
             {!r.findings.some((f) => f.severity === filter) && <p className="text-[13px] text-muted-foreground">Nothing here.</p>}
             {r.notes.filter((n) => !besideVerdict.includes(n)).map((n) => <p key={n} className="text-[13px] text-muted-foreground">{n}</p>)}
             <p className="border-t pt-3 text-[13px] text-muted-foreground">{r.disclaimer}</p>
@@ -165,12 +168,12 @@ function ReportView({ r, onClear, onRerun, busy }: { r: Report; onClear: () => v
   )
 }
 
-function FindingCard({ f }: { f: Finding }) {
+function FindingCard({ f, ccy }: { f: Finding; ccy: string }) {
   return (
     <Article badge={<SeverityBadge s={f.severity} />} title={f.document} refText={f.reference}>
       <p>{f.found}</p>
       {f.severity !== "ok" && f.fix && <p className="text-muted-foreground"><b className="text-foreground">Fix:</b> {f.fix}</p>}
-      {f.remedy && <p className="text-[13px] text-muted-foreground"><b className="text-foreground">Action:</b> {f.remedy.note}</p>}
+      {f.remedy && <p className="text-[13px] text-muted-foreground"><b className="text-foreground">Action:</b> {f.remedy.note}{f.remedy.cost > 0 && ` About ${money(ccy, f.remedy.cost)}.`}</p>}
     </Article>
   )
 }

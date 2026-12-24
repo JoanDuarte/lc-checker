@@ -44,7 +44,7 @@ def render(report, color=True, show_ok=False):
             out.append(paint(f"   Fix: {f['fix']}", "36", color))
         if f.get("remedy"):
             r = f["remedy"]
-            out.append(paint(f"   Action: {r['action']} · {r['who']} · ~{plural(r['days'], 'day')}" + (f" · USD {r['cost']:,.0f}" if r["cost"] else ""), "90", color))
+            out.append(paint(f"   Action: {r['action']} · {r['who']} · ~{plural(r['days'], 'day')}" + (f" · {lc['currency']} {r['cost']:,.0f}" if r["cost"] else ""), "90", color))
         out.append("")
     c = report["counts"]
     out.append(paint(f"Verdict: {report['verdict']}", {"DISCREPANT": "31", "REVIEW": "33", "COMPLIANT": "32"}[report["verdict"]] + ";1", color)

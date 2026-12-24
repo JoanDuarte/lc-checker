@@ -26,7 +26,7 @@ class CrossDocument(unittest.TestCase):
     def test_sample_still_has_only_the_four_planted_discrepancies(self):
         r = check(LC, list(DOCS.items()), use_llm=False)
         self.assertEqual(r["counts"]["discrepancy"], 4)
-        self.assertEqual(r["counts"]["review"], 0)
+        self.assertEqual([f["rule"] for f in r["findings"] if f["severity"] == "review"], ["signature_mention"])
 
     def test_seal_numbers_conflict(self):
         f = hits(edit(PL, "KRS0045105", "KRS0045150"), "consistency")
