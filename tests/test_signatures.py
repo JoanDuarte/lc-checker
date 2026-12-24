@@ -1,4 +1,4 @@
-"""Signatures the credit asks for (46A, 47A)."""
+"""Signatures the credit asks for (46A, 47A) and the type of insurance document (UCP 600 Art. 28)."""
 import contextlib
 import io
 import json
@@ -18,6 +18,7 @@ INVOICE, BL, COQ, COW, INSURANCE = ("01_commercial_invoice.txt", "02_bill_of_lad
                                     "04_certificate_of_weight.txt", "06_insurance_certificate.txt")
 SIGNED_LINE = "Signed: for KESTREL RIDGE RESOURCES (PTY) LTD"
 ASKS = "SIGNED PROVISIONAL COMMERCIAL INVOICE IN 3 ORIGINALS"
+TITLE = "MARINE CARGO INSURANCE CERTIFICATE"
 ISSUED = "+CERTIFICATE OF QUALITY ISSUED BY AN INDEPENDENT INSPECTION COMPANY\nAT THE LOADING PORT, 1 ORIGINAL AND 2 COPIES."
 
 
@@ -298,6 +299,82 @@ class SignatureOnPdf(unittest.TestCase):
             self.assertEqual(about(check(lc, list(docs.items()))), [("discrepancy", "invoice_signature", "Commercial invoice")])
 
 
+class InsuranceType(unittest.TestCase):
+    def insured(self, title, asks="INSURANCE CERTIFICATE", conditions=(), body=""):
+        lc, docs = presentation(conditions=conditions)
+        lc = swap(lc, "+INSURANCE CERTIFICATE IN DUPLICATE", f"+{asks} IN DUPLICATE")
+        docs[INSURANCE] = swap(docs[INSURANCE], TITLE, title) + body
+        return report(lc, docs)
+
+    def types(self, *args, **kw):
+        return [f["severity"] for f in self.insured(*args, **kw)["findings"] if f["rule"] == "insurance_document_type"]
+
+    def test_cover_note(self):
+        r = self.insured("MARINE CARGO INSURANCE COVER NOTE")
+        bad = [f for f in r["findings"] if f["severity"] == "discrepancy"]
+        self.assertEqual([(f["rule"], f["document"]) for f in bad], [("insurance_document_type", "Insurance certificate")])
+        self.assertEqual(bad[0]["reference"], "UCP 600 Art. 28(c); 46A")
+        self.assertIn("MARINE CARGO INSURANCE COVER NOTE", bad[0]["found"])
+        self.assertEqual((bad[0]["remedy"]["who"], bad[0]["remedy"]["days"], bad[0]["remedy"]["cost"]), ("insurer", 2, 60.0))
+
+    def test_cover_note_that_does_not_say_insurance_in_the_title(self):
+        for title in ("MARINE COVER NOTE", "COVER NOTE NO. 5"):
+            r = self.insured(title)
+            self.assertEqual([(f["rule"]) for f in r["findings"] if f["severity"] == "discrepancy"], ["insurance_document_type"], title)
+            self.assertEqual([n for n in r["notes"] if "could not tell" in n], [])
+
+    def test_a_covering_letter_called_cover_note_is_not_insurance(self):
+        lc, docs = presentation()
+        docs["09_note.txt"] = "COVER NOTE\nTo the bank\nJohannesburg\nDear Sirs, we enclose the invoice, the bill of lading and the insurance certificate.\n"
+        self.assertEqual(report(lc, docs)["verdict"], "COMPLIANT")
+
+    def test_credit_that_mentions_cover_notes(self):
+        note = "MARINE CARGO INSURANCE COVER NOTE"
+        self.assertEqual(self.types(note, asks="INSURANCE CERTIFICATE OR COVER NOTE"), ["review"])
+        self.assertEqual(self.types(note, conditions="INSURANCE COVER NOTES ARE ACCEPTABLE"), ["review"])
+        for excluded in ("COVER NOTES ARE NOT ACCEPTABLE", "BROKER'S COVER NOTE WILL NOT BE ACCEPTED", "NO COVER NOTES ACCEPTED", "COVER NOTES UNACCEPTABLE"):
+            self.assertEqual(self.types(note, conditions=excluded), ["discrepancy"], excluded)
+
+    def test_accepted_types(self):
+        for title in (TITLE, "MARINE INSURANCE POLICY", "INSURANCE CERTIFICATE NO: 5", "CERTIFICATE OF INSURANCE", "DECLARATION UNDER INSURANCE OPEN COVER",
+                      f"{TITLE} SYNTHETIC SAMPLE not a real document", "Marine Cargo Insurance Certi\ufb01cate",
+                      f"{TITLE}\nThis certificate replaces cover note no. 5", f"{TITLE}\nREPLACES COVER NOTE NO. 5"):
+            with self.subTest(title):
+                self.assertEqual(self.types(title), [])
+        self.assertEqual(self.types(TITLE, body="This certificate replaces cover note no. 5.\n"), [])
+
+    def test_a_certificate_when_the_credit_asks_for_a_policy(self):
+        r = self.insured(TITLE, asks="INSURANCE POLICY")
+        f = next(f for f in r["findings"] if f["rule"] == "insurance_document_type")
+        self.assertEqual(f["severity"], "review")
+        self.assertIn("Art. 28(d)", f["reference"])
+        for asks in ("INSURANCE POLICY OR CERTIFICATE", "INSURANCE POLICY/CERTIFICATE"):
+            self.assertEqual(self.types(TITLE, asks=asks), [], asks)
+        self.assertEqual(self.types("MARINE INSURANCE POLICY", asks="INSURANCE POLICY"), [])
+        self.assertEqual(self.types("MARINE INSURANCE POLICY", asks="INSURANCE CERTIFICATE"), [])
+
+    def test_titles_that_do_not_settle_it(self):
+        for title in ("INSURANCE COVER NOTE / CERTIFICATE", "MARINE INSURANCE BINDER", "MARINE CARGO INSURANCE"):
+            with self.subTest(title):
+                self.assertEqual(self.types(title), ["review"])
+
+    def test_label_lines_do_not_name_the_type(self):
+        self.assertEqual(self.types("MARINE CARGO INSURANCE COVER NOTE\nCertificate No: HMI-1"), ["discrepancy"])
+
+    def test_scan_is_not_checked_and_keeps_the_line_that_passed(self):
+        lc, docs = corrected()
+        with ai(scan=True):
+            r = check(lc, with_pdfs(docs, INSURANCE))
+        self.assertEqual([(f["rule"], f["severity"]) for f in r["findings"] if f["document"] == "Insurance certificate" and f["rule"].startswith("insurance")],
+                         [("insurance_document_type", "not_checked"), ("insurance", "ok")])
+
+    def test_the_type_does_not_hide_the_amount(self):
+        lc, docs = corrected()
+        docs[INSURANCE] = swap(swap(docs[INSURANCE], TITLE, "MARINE INSURANCE BINDER"), "Insured amount: USD 344,460.00", "Insured amount: USD 1.00")
+        self.assertEqual(sorted(f["rule"] for f in report(lc, docs)["findings"] if f["rule"].startswith("insurance_")),
+                         ["insurance_amount", "insurance_document_type"])
+
+
 class NoNewAlarm(unittest.TestCase):
     def test_clean_bases(self):
         files = sorted(COPPER.glob("*.txt"))
@@ -318,6 +395,14 @@ class HostileText(unittest.TestCase):
             with self.subTest(line[:30]):
                 t = time.time()
                 report(lc, {**docs, INVOICE: docs[INVOICE] + line})
+                self.assertLess(time.time() - t, 2)
+
+    def test_long_insurance_titles_are_read_in_linear_time(self):
+        lc, docs = presentation()
+        for line in ("INSURANCE " * self.N, "COVER " * self.N, "NOT " * self.N, "MARINE " + ": " * self.N, "UNDER " * self.N):
+            with self.subTest(line[:30]):
+                t = time.time()
+                report(lc, {**docs, INSURANCE: line + "\n" + docs[INSURANCE]})
                 self.assertLess(time.time() - t, 2)
 
     def test_long_clauses_are_read_in_linear_time(self):

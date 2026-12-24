@@ -301,19 +301,44 @@ NUMBER_FIELDS = ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross
 DATE_FIELDS = ("date", "on_board_date", "presentation_date")
 
 TITLE_KINDS = [("cover_letter", ["COVER LETTER", "PRESENTATION OF DOCUMENTS"])] + DOC_KEYWORDS
+COVER_NOTE = re.compile(r"\bCOVER[- ]?NOTES?\b")
+COVERING_LETTER = re.compile(r"\b(?:ENCLOSE|ENCLOSED|ENCLOSING|WE PRESENT|DEAR|PRESENTATION DATE)\b")
 
 
 def doc_kind(text):
     """Classify a presented document by its first few non-empty lines (its title)."""
     head = "\n".join([l for l in text.splitlines() if l.strip()][:3]).upper()
     hits = [(head.find(w), i, kind) for i, (kind, words) in enumerate(TITLE_KINDS) for w in words if w in head]
-    return min(hits)[2] if hits else None
+    if hits:
+        return min(hits)[2]
+    if COVER_NOTE.search(head) and re.search(r"INSUR|ASSURED|UNDERWRIT", text.upper()) and not COVERING_LETTER.search(text.upper()):
+        return "insurance"
+    return None
 
+
+TITLE_TYPES = {"cover note": COVER_NOTE, "policy": re.compile(r"\bPOLIC(?:Y|IES)\b"), "certificate": re.compile(r"\bCERTIFICATES?\b"),
+               "declaration": re.compile(r"\bDECLARATIONS?\b"), "binder": re.compile(r"\bBINDERS?\b")}
+TITLE_LINES, TITLE_WORDS = 10, 15
+REFERS_ELSEWHERE = re.compile(r"\b(?:UNDER|REPLAC\w*|SUPERSED\w*|PURSUANT|SUBJECT|PENDING|PER|NOT)\b")
+PROSE = re.compile(r"^(?:THIS|WE|THE|IT|IN)\b|\b(?:IS|ARE|HAS|HAVE|WILL|HEREBY)\b")
 
 
 def upright(line):
     """One line with single spaces and no typographic ligatures (PDF text writes "Certi\ufb01cate")."""
     return " ".join(unicodedata.normalize("NFKC", line).split())
+
+
+def read_insurance_type(text):
+    """The types of insurance document the title names, and the title. Labels, prose and references to other documents do not count."""
+    lines = [line for line in map(upright, text.splitlines()) if line][:TITLE_LINES]
+    titles = [line for line in lines if ":" not in line and len(line.split()) <= TITLE_WORDS and not PROSE.search(line.upper())]
+    labelled = [line for line in lines if ":" in line and re.search(r"INSURANCE|MARINE", line.upper())]
+    for candidates in (titles, labelled):
+        named = " ".join(REFERS_ELSEWHERE.split(line.upper())[0] for line in candidates)
+        types = {t for t, pattern in TITLE_TYPES.items() if pattern.search(named)}
+        if types:
+            return types, next((line for line in candidates if any(TITLE_TYPES[t].search(line.upper()) for t in types)), " ".join(candidates))
+    return set(), next((line for line in titles if re.search(r"INSUR|MARINE", line.upper())), "")
 
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()

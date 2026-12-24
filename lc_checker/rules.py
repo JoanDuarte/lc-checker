@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import DOC_NAMES, SIGN_WORD, norm, port_matches, port_misspelled, read_signature
+from .parse import DOC_NAMES, SIGN_WORD, norm, port_matches, port_misspelled, read_insurance_type, read_signature
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -516,6 +516,35 @@ def bill_of_lading(lc, docs):
     return [Finding("bill_of_lading", OK, "Bill of lading", "UCP 600 Art. 20, 27", ", ".join(checked).capitalize() + ".")] + unchecked
 
 
+COVER_NOTES_EXCLUDED = re.compile(r"\b(?:NO|NOT|EXCEPT|EXCLUDING|OTHER THAN)\b[^.;]{0,30}\bCOVER[- ]?NOTES?\b"
+                                  r"|\bCOVER[- ]?NOTES?\b[^.;]{0,40}\b(?:NOT|UNACCEPTABLE|PROHIBITED|EXCLUDED)\b")
+
+
+def insurance_type(lc, d, docs):
+    """Art. 28(a), (c), (d): a policy, a certificate or a declaration under an open cover, never a cover note."""
+    make = lambda severity, reference, found, fix="": [Finding("insurance_document_type", severity, "Insurance certificate", reference, found, fix)]
+    if scanned(d):
+        return make(NOT_CHECKED, "UCP 600 Art. 28(a), (c)", "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
+    types, title = read_insurance_type(d.get("raw") or "")
+    here = f"\"{d['name']}\"" if doc_label(d, docs) != name("insurance") else "The insurance document"
+    titled = f"{here} is titled \"{quote(title)}\"" if title else f"{here} has no title that says what it is"
+    asks = lc["required_docs"].get("insurance", {}).get("text", "").upper()
+    if types == {"cover note"}:
+        credit = [text for text in [asks, *(c.upper() for c in lc["conditions"])] if re.search(r"\bCOVER[- ]?NOTE", text)]
+        if credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit):
+            return make(REVIEW, "UCP 600 Art. 28(c); 46A", f"{titled}. Art. 28(c) does not accept cover notes, but this credit mentions them.",
+                        "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
+        return make(DISCREPANCY, "UCP 600 Art. 28(c); 46A", f"{titled}. Art. 28(c) does not accept cover notes.",
+                    "Ask the insurer to issue a policy, a certificate or a declaration under an open cover.")
+    if not types or types & {"cover note", "binder"}:
+        return make(REVIEW, "UCP 600 Art. 28(a), (c); 46A", f"{titled}, so this check cannot tell whether it is a type Art. 28 accepts.",
+                    "Check the original: Art. 28(a) names a policy, a certificate or a declaration under an open cover. Art. 28(c) excludes cover notes.")
+    if "policy" not in types and re.search(r"\bPOLIC(?:Y|IES)\b", asks) and not re.search(r"\bCERTIFICATE|\bDECLARATION", asks):
+        return make(REVIEW, "UCP 600 Art. 28(d); 46A", f"{titled}, and 46A asks for a policy. Art. 28(d) accepts a policy in place of a certificate "
+                    "or a declaration. It does not say the reverse.", "Ask the insurer for the policy, or ask the applicant to accept this document.")
+    return []
+
+
 def insurance(lc, docs):
     certs = by_kind(docs).get("insurance", ())
     if not certs:
@@ -560,7 +589,11 @@ def insurance(lc, docs):
         if "CLAUSES (A)" in req and "(A)" not in (ins.get("cover") or "").upper():
             out.append(Finding("insurance_cover", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(g)-(h); 46A",
                                f"Cover \"{ins.get('cover')}\"; 46A requires Institute Cargo Clauses (A).", "Extend cover to ICC (A)."))
-    return out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]
+    types = [f for ins in certs for f in insurance_type(lc, ins, docs)]
+    unchecked = [f for f in types if f.severity == NOT_CHECKED]
+    out += [f for f in types if f.severity != NOT_CHECKED]
+    passed = "Currency" if unchecked else "Document type, currency"
+    return (out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", f"{passed}, amount, date and endorsement pass.")]) + unchecked
 
 
 def impossible_dates(lc, docs):

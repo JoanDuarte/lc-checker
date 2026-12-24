@@ -6,7 +6,7 @@
      "expect": [], "why": "ISBP 821 A23: a misspelling that does not change the meaning is not a discrepancy. The port rule shows a one-letter typo for review instead of flagging it."},
     {"id": "hard-insurance-cover-note", "base": "lead-silver-ore",
      "edits": [["06_insurance_certificate.txt", "MARINE CARGO INSURANCE CERTIFICATE", "MARINE CARGO INSURANCE COVER NOTE"]],
-     "expect": [["insurance_document_type", "Insurance certificate"]], "why": "UCP 600 Art. 28(c): cover notes are not accepted. No rule checks the type of insurance document."},
+     "expect": [["insurance_document_type", "Insurance certificate"]], "why": "UCP 600 Art. 28(c): cover notes are not accepted. The insurance check reads the type of document in its title."},
     {"id": "hard-invoice-unsigned", "base": "lead-silver-ore",
      "edits": [["01_commercial_invoice.txt", "Signed: for KESTREL RIDGE RESOURCES (PTY) LTD", ""]],
      "expect": [["invoice_signature", "Commercial invoice"]], "why": "46A asks for a SIGNED invoice (Art. 18(a)(iv) does not require a signature, but the credit does). The required documents check looks for the signature the credit asks for."}
