@@ -24,7 +24,7 @@ After deploying, open the printed URL, click **Load sample case**, and confirm t
 Other commands:
 
 ```sh
-npx wrangler deploy --dry-run --outdir /tmp/lc-bundle   # inspect bundle (~35 KB)
+npx wrangler deploy --dry-run --outdir /tmp/lc-bundle   # inspect bundle (~70 KB gzipped)
 npx wrangler tail                                       # live Worker logs
 npx wrangler rollback                                   # go back to an earlier deployed version
 npx wrangler delete                                     # tear down demo
