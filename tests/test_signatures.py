@@ -573,6 +573,72 @@ class NoMentionEndsInSilence(unittest.TestCase):
                     self.assertNotIn("discrepancy", {s for s, _, _ in about(report(swap(lc, "PLACEHOLDER", clause), docs))})
 
 
+class ListFixedBeforehand(unittest.TestCase):
+    """121 clauses (55 from public credits and bank forms), 66 document endings and 26 insurance titles, written by someone who had not seen the rules.
+    No missing signature may read as compliant and no discrepancy may be claimed without a clear demand and a clear gap. An unneeded review is allowed."""
+    FILES = {"commercial_invoice": INVOICE, "bill_of_lading": BL, "certificate_of_quality": COQ, "certificate_of_weight": COW,
+             "packing_list": "05_packing_list.txt", "insurance": INSURANCE}
+    CALLED = {"insurance": "INSURANCE CERTIFICATE"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = json.loads((ROOT / "tests/fixtures/signature_list.json").read_text(encoding="utf-8"))
+
+    def judged(self, clause, field="47A", signed=(), foot=None):
+        lc, docs = presentation("", "PROVISIONAL COMMERCIAL INVOICE IN 3 ORIGINALS")
+        before = "+ALL DOCUMENTS MUST SHOW THIS CREDIT NUMBER." if field == "47A" else "+PACKING LIST IN 1 ORIGINAL"
+        lc = swap(lc, before, f"+{clause}\n{before}")
+        for kind, file in self.FILES.items():
+            docs[file] = docs[file].rstrip("\n") + ("\nSigned: J. Smith, NORTHGATE INSPECTION SERVICES\n" if kind in signed else "")
+        for kind, text in (foot or {}).items():
+            docs[self.FILES[kind]] += f"\n{text}\n"
+        r = report(lc, docs)
+        return r["verdict"], {rule: severity for severity, rule, _ in about(r)}
+
+    def test_clauses(self):
+        rule = {kind: kind.removeprefix("commercial_") + "_signature" for kind in self.FILES}
+        for row in self.rows["clauses"]:
+            with self.subTest(row["id"], text=row["text"]):
+                covers = [row["covers"]] if isinstance(row["covers"], str) else row["covers"]
+                asked = {rule[k] for k in (self.FILES if "all" in covers else set(covers) & set(self.FILES))}
+                verdict, found = self.judged(row["text"], row["field"])
+                _, when_signed = self.judged(row["text"], row["field"], signed=self.FILES)
+                if covers:
+                    self.assertNotEqual(verdict, "COMPLIANT")
+                if not row.get("open"):
+                    self.assertLessEqual(asked, set(found))
+                self.assertLessEqual({name for name, severity in found.items() if severity == "discrepancy"}, asked)
+                self.assertNotIn("discrepancy", when_signed.values())
+                if row["plain"] and asked:
+                    self.assertEqual({found[name] for name in asked}, {"discrepancy"})
+                    self.assertEqual(when_signed, {})
+
+    def test_document_endings(self):
+        allowed = {"signed": {"ok", "review"}, "unsigned": {"discrepancy", "review"}, "unsettled": {"review"}}
+        plain = {"signed": {"ok"}, "unsigned": {"discrepancy"}, "unsettled": {"review"}}
+        for row in self.rows["documents"]:
+            with self.subTest(row["id"], foot=row["foot"]):
+                kind = row["kind"]
+                name = self.CALLED.get(kind, kind.replace("_", " ").upper())
+                _, found = self.judged(f"{name} MUST BE SIGNED.", foot={kind: row["foot"]})
+                got = found.get(kind.removeprefix("commercial_") + "_signature", "ok")
+                self.assertIn(got, (plain if row["plain"] else allowed)[row["truth"]])
+
+    def test_insurance_titles(self):
+        for row in self.rows["insurance"]:
+            with self.subTest(row["id"], title=row["title"]):
+                lc, docs = presentation()
+                docs[INSURANCE] = swap(docs[INSURANCE], TITLE, row["title"])
+                r = report(lc, docs)
+                got = next((f["severity"] for f in r["findings"] if f["rule"] == "insurance_document_type"), "ok")
+                if row["truth"] == "cover_note":
+                    self.assertNotEqual(r["verdict"], "COMPLIANT")
+                else:
+                    self.assertNotEqual(got, "discrepancy")
+                if row["plain"] and row["truth"] != "unsettled":
+                    self.assertEqual(got, {"accepted": "ok", "cover_note": "discrepancy"}[row["truth"]])
+
+
 class WordingsWrittenByOthers(unittest.TestCase):
     """Wordings that three reviewers wrote without seeing the rules, each with the severities they accept for it.
     Five are left out: the tool sends them to review where their author expected a discrepancy or no finding."""
