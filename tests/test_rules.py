@@ -126,6 +126,63 @@ class Rules(unittest.TestCase):
                 docs_mod = {k: v.replace("Durban, South Africa", doc_port) for k, v in docs.items()}
                 self.assertNotIn("ports", [x for x, _ in discrepancies(run(lc_mod, docs_mod))])
 
+    def bl_ports(self, credit, shown, field="Port of discharge"):
+        """The B/L's ports findings when the credit names one port and the B/L shows another."""
+        lc, docs = corrected()
+        tag, old, bl_old = {"Port of discharge": (":44F:", "PORT OF SHANGHAI, CHINA", "Shanghai, China"),
+                            "Port of loading": (":44E:", "PORT OF DURBAN, SOUTH AFRICA", "Durban, South Africa")}[field]
+        for text, line in ((lc, tag + old), (docs["02_bill_of_lading.txt"], f"{field}: {bl_old}")):
+            self.assertIn(line, text)
+        lc = lc.replace(tag + old, tag + credit)
+        docs["02_bill_of_lading.txt"] = docs["02_bill_of_lading.txt"].replace(f"{field}: {bl_old}", f"{field}: {shown}")
+        report = run(lc, docs)
+        return report, [f for f in report["findings"] if f["rule"] == "ports" and f["document"] == "Bill of lading"]
+
+    def test_port_typo_is_for_review_not_a_discrepancy(self):
+        shanghai, durban = "PORT OF SHANGHAI, CHINA", "PORT OF DURBAN, SOUTH AFRICA"
+        for credit, shown, field in [
+            (shanghai, "Shangai, China", "Port of discharge"),
+            (shanghai, "Shnaghai, China", "Port of discharge"),
+            (shanghai, "Shang hai, China", "Port of discharge"),
+            (shanghai, "Shangai China", "Port of discharge"),
+            (shanghai, "Shangai", "Port of discharge"),
+            (shanghai, "Port of Shangai, P.R. China", "Port of discharge"),
+            (durban, "Durben, South Africa", "Port of loading"),
+        ]:
+            with self.subTest(credit=credit, shown=shown):
+                report, _ = self.bl_ports(credit, shown, field)
+                found = [f for f in report["findings"] if f["rule"] == "ports"]
+                self.assertEqual([(f["severity"], f["document"]) for f in found], [("review", "Bill of lading")])
+                self.assertIn(shown, found[0]["found"])
+                self.assertIn(credit, found[0]["found"])
+                self.assertIn("ISBP 821 A23", found[0]["reference"])
+                self.assertEqual(report["verdict"], "REVIEW")
+
+    def test_port_typo_keeps_a_shared_first_word_that_is_itself_a_port(self):
+        _, found = self.bl_ports("NEW ORLEANS, USA", "New Orleens, USA")
+        self.assertEqual([f["severity"] for f in found], ["review"])
+
+    def test_a_different_port_stays_a_discrepancy(self):
+        for credit, shown in [
+            ("YANTAI, CHINA", "Yantian, China"),
+            ("YANTAI CHINA", "Yantian China"),
+            ("YANTIAN, CHINA", "Yantai, China"),
+            ("ZHENJIANG, CHINA", "Zhanjiang, China"),
+            ("ZHENJIANG, CHINA", "Zhanjiang China"),
+            ("ZHENJIANG CHINA", "Zhanjiang China"),
+            ("ZHANJIANG, CHINA", "Zhenjiang, China"),
+            ("NANJING, CHINA", "Nanning, China"),
+            ("FUZHOU, CHINA", "Suzhou, China"),
+            ("HAMBURG, GERMANY", "Harburg, Germany"),
+            ("TRIPOLI, LIBYA", "Tripoly, Lebanon"),
+            ("KOBE, JAPAN", "Kose, Japan"),
+            ("SHANGHAI BERTH 1, CHINA", "Shanghai Berth 2, China"),
+            ("PORT OF SHANGHAI, CHINA", "Ningbo, China"),
+        ]:
+            with self.subTest(credit=credit, shown=shown):
+                _, found = self.bl_ports(credit, shown)
+                self.assertEqual([f["severity"] for f in found], ["discrepancy"])
+
     def test_amount_over_tolerance(self):
         r = tweak("01_commercial_invoice.txt", "Amount payable: USD 281,830.68", "Amount payable: USD 330,000.01")
         self.assertFlags(r, "amount")
