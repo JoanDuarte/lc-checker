@@ -265,9 +265,20 @@ class WhoSigned(unittest.TestCase):
         self.assertIn("cannot tell who signed", str(self.quality("SIGNED BY APPLICANT", "Signed: J. Smith")["findings"]))
 
     def test_only_the_applicant_can_add_its_signature(self):
-        f = next(f for f in self.quality("COUNTERSIGNED BY THE APPLICANT", "")["findings"] if f["severity"] == "discrepancy")
-        self.assertIn("applicant", f["remedy"]["who"])
-        self.assertEqual(f["remedy"]["action"], "waiver")
+        in_time = "Presentation date: 2026-11-01"
+        for clause, conditions, who in (("COUNTERSIGNED BY THE APPLICANT", "", "applicant (via issuing bank)"),
+                                        ("COUNTER-SIGNED BY THE BUYER", "", "applicant (via issuing bank)"),
+                                        ("SIGNED BY APPLICANT", "", "applicant (via issuing bank)"),
+                                        ("", "CERTIFICATE OF QUALITY TO BE COUNTERSIGNED BY THE APPLICANT", "applicant (via issuing bank)"),
+                                        ("", "ALL DOCUMENTS MUST BE SIGNED BY THE APPLICANT", "applicant (via issuing bank)"),
+                                        ("ISSUED AND SIGNED BY AN INDEPENDENT INSPECTION COMPANY", "", "inspection company")):
+            with self.subTest(clause or conditions):
+                lc, docs = presentation(conditions=conditions)
+                if clause:
+                    lc = swap(lc, ISSUED, f"+CERTIFICATE OF QUALITY {clause}.")
+                docs["07_cover_letter.txt"] = swap(docs["07_cover_letter.txt"], "Presentation date: 2026-11-10", in_time)
+                f = next(f for f in report(lc, docs)["findings"] if f["rule"] == "certificate_of_quality_signature")
+                self.assertEqual((f["severity"], f["remedy"]["who"]), ("discrepancy", who))
 
     def test_any_other_signer_is_not_checked_and_the_report_says_so(self):
         r = self.quality("ISSUED AND SIGNED BY AN INDEPENDENT INSPECTION COMPANY", "Signed: J. Smith")

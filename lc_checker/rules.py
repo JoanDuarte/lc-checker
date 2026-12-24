@@ -87,7 +87,7 @@ def quote(text, n=110):
 
 ART_3 = ("UCP 600 Art. 3 counts handwriting, a facsimile or perforated signature, a stamp, a symbol or any mechanical or electronic "
          "authentication as a signature.")
-APPLICANT_SIGNS = re.compile(r"\bSIGN(?:ED|ATURE) (?:BY|OF) (?:THE )?(?:APPLICANT|BUYER|OPENER)\b")
+APPLICANT_SIGNS = re.compile(r"\b(?:COUNTER[- ]?)?SIGN(?:ED|ATURE) (?:BY|OF) (?:THE )?(?:APPLICANT|BUYER|OPENER)\b")
 WANTS_APPLICANT = re.compile(rf"\bCOUNTER[- ]?SIGNED\b|{APPLICANT_SIGNS.pattern}")
 NAMES_SIGNER = re.compile(r"\bSIGNED BY\b|\bSIGNATURE OF\b")
 
