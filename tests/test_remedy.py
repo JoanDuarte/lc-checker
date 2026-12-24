@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from lc_checker import check
+from lc_checker.__main__ import render
 
 SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "lead-silver-ore"
 FILES = sorted(SAMPLE.glob("*.txt"))
@@ -56,6 +57,11 @@ class Remedies(unittest.TestCase):
         self.assertNotIn("presentation_period", rem)
         self.assertEqual(rem["ports"]["action"], "waiver")
         self.assertEqual(rem["invoice_description"]["action"], "re-issue")
+
+    def test_cli_prices_the_remedy_in_the_currency_of_the_credit(self):
+        out = render(check(LC.replace(":32B:USD", ":32B:EUR"), list(DOCS.items()), use_llm=False), color=False)
+        self.assertIn("carrier · ~5 days · EUR 60", out)
+        self.assertNotIn("USD 60", out)
 
     def test_compliant_presentation_has_no_cost(self):
         from tests.test_rules import FIXES
