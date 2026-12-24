@@ -15,7 +15,7 @@ Evaluation, security, setup, architecture, and observability behind the [README]
 
 The rules handle the 3 hard cases now: a misspelt port, an insurance cover note, and an unsigned invoice. This set therefore no longer shows where the rules stop. The [limits](#honest-limits) do. A misspelt port ("Shangai") goes to review, because ISBP 821 A23 does not treat a typing error that leaves the meaning unchanged as a discrepancy. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
 
-CI holds a floor under all cases, hard ones included: precision 63/63 and recall 63/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
+CI holds a floor under all cases, hard ones included: precision 63/63 and recall 63/63, stored in [tests/test_eval.py](../tests/test_eval.py). At 100%, one missed error or one false alarm fails CI.
 
 In two recorded runs on the sample documents, the optional AI path read every field right and raised one false alarm each time ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
 
