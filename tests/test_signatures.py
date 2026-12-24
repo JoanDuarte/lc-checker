@@ -434,7 +434,8 @@ class WordingFoundByTheVerifier(unittest.TestCase):
         company = "KESTREL RIDGE RESOURCES (PTY) LTD"
         for block in (f"For {company}\nJ. Smith\nDirector", f"For {company}", f"On behalf of {company}\nJ. Smith, Director", f"p.p. {company}\nJ. Smith",
                       f"Yours faithfully,\nJ. Smith\n{company}", "Authorized by: J. Smith", f"For {company}\nJ. Smith\nAuthorised Officer",
-                      "Name: J. Smith\nTitle: Director", "J. Smith\nManaging Director"):
+                      "Name: J. Smith\nTitle: Director", "J. Smith\nChief Executive",
+                      f"For & on behalf of {company}\nJ. Smith", "By: J. Smith", "Very truly yours,\nJ. Smith", f"For {company}\nJ. Smith\nOriginals: 3"):
             with self.subTest(block):
                 self.assertEqual(invoice_severity(block), "review")
 
@@ -444,10 +445,32 @@ class WordingFoundByTheVerifier(unittest.TestCase):
                 self.assertEqual(invoice_severity(line), "discrepancy")
 
     def test_a_condition_that_asks_for_no_signature_raises_nothing(self):
-        for condition in ("FACSIMILE SIGNATURES ON DOCUMENTS ARE ACCEPTABLE.", "DOCUMENTS WILL BE RELEASED AGAINST A SIGNED TRUST RECEIPT.",
+        for condition in ("FACSIMILE SIGNATURES ON DOCUMENTS ARE ACCEPTABLE.", "DOCUMENTS WILL BE RELEASED AGAINST A SIGNED TRUST RECEIPT.", "DOCUMENTS TO BE RELEASED TO APPLICANT AGAINST SIGNED RECEIPT.",
                           "DOCUMENTS TO BE RELEASED TO THE APPLICANT AGAINST HIS SIGNED WAIVER.", "INVOICE WITH FACSIMILE SIGNATURE ACCEPTABLE."):
             with self.subTest(condition):
                 self.assertEqual(about(report(*presentation(conditions=condition))), [])
+
+    def test_body_lines_are_no_signing_block(self):
+        for line in ("For account and risk of Messrs.", "PP bags", "Name: MV CORAL PROMISE", "Per pro forma invoice KRR-PF-2026-014", "Packed In Big Bags"):
+            with self.subTest(line):
+                lc, docs = presentation(invoice_line="")
+                docs[INVOICE] = swap(docs[INVOICE], "Description of goods:", f"{line}\nDescription of goods:")
+                self.assertEqual(about(report(lc, docs)), [("discrepancy", "invoice_signature", "Commercial invoice")])
+
+    def test_an_abbreviation_at_the_foot_is_no_name(self):
+        self.assertEqual(invoice_severity("E. & O. E."), "discrepancy")
+
+    def test_permission_next_to_a_demand_keeps_the_demand(self):
+        everything = report(*presentation(conditions="ALL DOCUMENTS MUST BE SIGNED, FACSIMILE SIGNATURES ACCEPTABLE."))
+        self.assertEqual([s for s, _, _ in about(everything)], ["discrepancy"] * 5)
+        unasked = ASKS.removeprefix("SIGNED ")
+        for asks, condition, severity in ((unasked, "COMMERCIAL INVOICE MUST BE SIGNED, FACSIMILE SIGNATURE ACCEPTABLE.", "discrepancy"),
+                                          (unasked, "PAYMENT WILL BE MADE AGAINST SIGNED COMMERCIAL INVOICE.", "review"),
+                                          (unasked, "ONLY DOCUMENTS BEARING ORIGINAL SIGNATURE ARE ACCEPTABLE.", "review"),
+                                          (unasked, "NO DOCUMENT WITHOUT SIGNATURE WILL BE ACCEPTED.", "review"),
+                                          (f"90 PCT AGAINST {ASKS}", "", "discrepancy")):
+            with self.subTest(asks=asks, condition=condition):
+                self.assertEqual(invoice_severity("", asks, condition), severity)
 
     def test_a_condition_with_an_exception_still_goes_to_review(self):
         r = report(*presentation(conditions="ALL DOCUMENTS MUST BE SIGNED EXCEPT PACKING LIST."))

@@ -109,8 +109,9 @@ DOC_NOUN = ("(?:" + "|".join(p.pattern for p in DOC_PHRASE.values()) +
 
 SIGN_WORD = re.compile(r"\b(?:(?:HAND|COUNTER)[- ]?SIGNED|UNSIGNED|SIGNED|SIGNATURES?|SIGNATORY)\b")
 NO_DEMAND = re.compile(r"\bSIGNED (?:SALES |PURCHASE |SUPPLY )?(?:CONTRACT|AGREEMENT|ORDER|PRO-? ?FORMA|CHARTER[- ]PARTY)\b"
-                       r"|\b(?:CORRECTION|ALTERATION)S?\b[^.;]{0,80}?\b(?:SIGNED|SIGNATURES?)\b|\bAGAINST (?:\w+ ){0,3}SIGNED\b")
-PERMISSION = re.compile(r"\bSIGNATURES?\b(?:(?!\b(?:NOT|ONLY|IF|UNLESS)\b)[^.;]){0,60} (?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b(?! (?:ONLY|IF|UNLESS|PROVIDED)\b)")
+                       r"|\b(?:CORRECTION|ALTERATION)S?\b[^.;]{0,80}?\b(?:SIGNED|SIGNATURES?)\b")
+PERMISSION = re.compile(r"(?<!\bNO )\b(?:FACSIMILE|STAMPED|ELECTRONIC|DIGITAL|SCANNED|PRE-?PRINTED|PRINTED) SIGNATURES?\b(?:(?!\b(?:NOT|ONLY|IF|UNLESS)\b)[^,.;]){0,60}"
+                        r" (?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b(?! (?:ONLY|IF|UNLESS|PROVIDED)\b)|\bAGAINST (?:AN? )?SIGNED (?:TRUST )?RECEIPT\b|\bSIGNED (?:TRUST RECEIPT|WAIVER)\b")
 WAIVER = re.compile(r"\b(?:NEED NOT(?: TO)?|NOT NEED TO|NOT REQUIRED TO) BE (?:\w+ )?SIGNED\b"
                     r"|\bSIGNATURES? (?:IS |ARE )?NOT (?:REQUIRED|NECESSARY|NEEDED)\b|\bNO SIGNATURES? (?:IS |ARE )?(?:REQUIRED|NECESSARY|NEEDED)\b"
                     r"|(?<!\bNO )\bUNSIGNED\b(?:(?!NOT\b)[^.;]){0,60}? (?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b")
@@ -153,8 +154,6 @@ def names_every_document(text):
 
 def asked_in_47a(sentence):
     """A 47A sentence that mentions a signature -> [(kind, or None for every document, whether it is clear)]."""
-    if PERMISSION.search(sentence):
-        return []
     modal = MODAL.search(sentence)
     if modal:
         subject, rest = sentence[:modal.start()], sentence[modal.end():]
@@ -180,7 +179,7 @@ def signature_clauses(tags):
     out, waived = [], set()
     for field in ("46A", "47A"):
         for item in split_items(tags.get(field, ""))[:ITEMS_MAX]:
-            text = NO_DEMAND.sub(" ", item.upper()[:ITEM_MAX])
+            text = PERMISSION.sub(" ", NO_DEMAND.sub(" ", item.upper()[:ITEM_MAX]))
             if not SIGN_WORD.search(text):
                 continue
             kind = classify(text)
@@ -370,8 +369,9 @@ NEXT_LABEL = re.compile(r"\b(DATED?|NAME|TITLE|PLACE|POSITION|DESIGNATION|STAMP|
 CAPTION = re.compile(r"\b(?:AUTHORI[SZ]ED (?:SIGNATOR(?:Y|IES)|SIGNATURE|OFFICER|REPRESENTATIVE)|SIGNATORY|SIGNATURE)\b")
 NOTHING = re.compile(r"(?:(?:NONE|N/A|NOT|NO|MISSING|PENDING|AWAITING|ABSENT|UNSIGNED|TO BE|TO FOLLOW|TB[AC])\b|(?:NIL|BLANK)\W*$)")
 NOT_SETTLED = re.compile(r"(?:(?:COMPANY |OFFICIAL )?(?:STAMP|SEAL)|YES)\W*$|(?:SEE|ON FILE|AS PER)\b")
-PARTY_BLOCK = re.compile(r"(?:FOR AND )?ON BEHALF OF\b|P\.? ?P\.? |PER PRO\b|YOURS (?:FAITHFULLY|SINCERELY|TRULY)\b|AUTHORI[SZ]ED (?:BY|OFFICER)\b"
-                         r"|(?:NAME|TITLE|POSITION|DESIGNATION|CAPACITY) ?: ?[^\W_]|(?:[^:]{1,40}[ ,])?(?:DIRECTOR|MANAGER|OFFICER|SECRETARY|PRESIDENT)$")
+FOOT_LINES = 8
+PROPER_NAME = re.compile(r"(?:For |By )?(?:[(&]?[A-Z][\w.'&/-]*[),.]*(?: |$)|& ){2,8}")
+SIGNER_LABEL = re.compile(r"(?:BY|NAME|AUTHORI[SZ]ED BY) ?: ?[^\W\d_]")
 NOT_A_NAME = re.compile(r"\b(?:SIGN\w*|PAGE|END|COPY|COPIES|ORIGINALS?|DATED?|STAMP|SEAL|UNSIGNED)\b|:|[_=]{3}")
 
 
@@ -379,11 +379,9 @@ def is_name(line):
     return bool(re.match(r"[^\W\d_]", line)) and len(re.findall(r"[^\W\d_]", line)) > 1 and len(line.split()) <= 8 and not NOT_A_NAME.search(CAPTION.sub(":", line))
 
 
-def signing_block(up, below):
-    """Whether a line looks like the block people sign over ("For X", "Yours faithfully", "Director"), with no word for a signature."""
-    if up.startswith("FOR ") and is_name(up) and not re.search(r"\d", up) and (not below or is_name(below)):
-        return True
-    return bool(PARTY_BLOCK.match(up) or RULED_LINE.fullmatch(up) and is_name(below))
+def names_someone_at_the_foot(line):
+    """A person or a company on its own line where documents are signed: a signature may stand there that the text does not show."""
+    return bool(PROPER_NAME.fullmatch(line) and re.search(r"[^\W\d_]{2}", line) and is_name(line.upper()) or SIGNER_LABEL.match(line.upper()))
 
 
 def signature_value(value, below, lead="", ruled=False):
@@ -468,7 +466,8 @@ def read_signature(text):
             mentions = list(islice(SIGN_MARK.finditer(up), left))
             left -= len(mentions)
             marks = {signature_mark(up, m, below.upper(), ruled_above, ruled_below) for m in mentions}
-            if signing_block(up, below.upper()):
+            if (up.startswith("FOR AND ON BEHALF OF") or (RULED_LINE.fullmatch(up) and is_name(below.upper()))
+                    or (i >= len(lines) - FOOT_LINES and names_someone_at_the_foot(line))):
                 marks.add("hint")
         shown = f"{line} {below}" if "signed" in marks and re.search(r"\b(?:OF|FOR|BY):?$", up) else line
         for mark in marks - {None}:
