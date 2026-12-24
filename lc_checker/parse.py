@@ -289,7 +289,7 @@ def port_misspelled(expected, actual):
             want, got = want.rsplit(" ", 1)[0], got.rsplit(" ", 1)[0]
     if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
         return False
-    if any(len(a) == len(b) == 1 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A, Terminal B
+    if any(len(a) == len(b) <= 2 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A or B, Richmond CA or VA
         return False
     # Both spellings: "Huang Zhou" is HUANGZHOU, but Basse-Terre is not BASSETERRE.
     return not any((phrases(names[1], joiner) - phrases(names[0], joiner)) & listed for joiner, listed in LISTED_PORTS.items())

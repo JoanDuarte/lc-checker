@@ -191,6 +191,7 @@ class Rules(unittest.TestCase):
             ("TRIPOLI, LIBYA", "Tripoly, Lebanon"),
             ("KOBE, JAPAN", "Kose, Japan"),
             ("KOBE JAPAN", "Kose Japan"),
+            ("RICHMOND CA", "Richmond VA"),
             ("SHANGHAI TERMINAL A, CHINA", "Shanghai Terminal B, China"),
             ("SHANGHAI BERTH 1, CHINA", "Shanghai Berth 2, China"),
             ("PORT OF SHANGHAI, CHINA", "Ningbo, China"),
