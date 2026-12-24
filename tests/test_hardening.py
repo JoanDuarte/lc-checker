@@ -119,6 +119,13 @@ class Hardening(unittest.TestCase):
         amends = [a["content"] for a in S["amendments"]]
         check(amendments=[tag(amends[0], "44F", "")] + amends[1:])
 
+    def test_huge_port_with_one_typo_is_compared_in_linear_time(self):
+        port = "A " * 100_000
+        bl = f"BILL OF LADING\nPort of discharge: {port}C\n"
+        t = time.time()
+        check(lc=tag(LC, "44F", f"{port}B"), docs=[{"name": "bl.txt", "content": bl}])
+        self.assertLess(time.time() - t, 2)
+
     def test_wrong_json_types_are_rejected_by_name(self):
         for req, msg in [({"lc": 5, "docs": []}, "lc must be text"), ({"lc": LC, "docs": "x"}, "docs must be a list"),
                          ({"lc": LC, "docs": [1]}, "each document"), ({"lc": LC, "docs": [{"content": "x"}]}, "document name"),

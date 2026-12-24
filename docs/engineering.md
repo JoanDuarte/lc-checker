@@ -118,7 +118,7 @@ Every request emits one JSON log line (`lc_checker/obs.py`) and, on Cloudflare, 
 - **Semi-structured text.** The text parser expects `Label: value` lines; scans need the optional AI path and human review in the document view.
 - **MT700 and MT707 only.** No ISP98, URR 725, eUCP, or LOI checks.
 - **20 presentation rules, not all of UCP 600.** Signatures, non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
-- **Port typos.** Only a one-letter difference in a name of 5 or more letters goes to review; a country written without a comma on both sides counts toward those letters. The port list (`lc_checker/ports.py`, from the World Port Index) is not complete, so a real port missing from it and one letter away from the credit's port comes out as `review` instead of a discrepancy.
+- **Port typos.** Only a one-letter difference in a name of 5 or more letters goes to review. The port list (`lc_checker/ports.py`, from the World Port Index) is not complete, so a real port missing from it and one letter away from the credit's port comes out as `review` instead of a discrepancy.
 - **Keyword clause matching.** Clean B/Ls and soft clauses rely on wording patterns; unusual drafting can slip through.
 - **AI readings.** Hidden text, AI-typed plain text and exit codes have their own limits: [ai-extraction.md](ai-extraction.md#limits).
 - **Default cost assumptions.** Fees come from 47A when present; courier, cost of funds, and waiver days are defaults to replace with your bank's.

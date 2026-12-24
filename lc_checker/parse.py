@@ -9,6 +9,8 @@ from datetime import date
 
 from .ports import PORTS
 
+PORT_FIELD_MAX = 65  # SWIFT format of 44E and 44F: 65x
+
 
 def parse_swift_date(s):
     """YYMMDD -> date (SWIFT uses 2-digit years)."""
@@ -263,6 +265,8 @@ def one_edit_apart(a, b):
 
 def port_misspelled(expected, actual):
     """True when actual looks like expected with one typing error, and not like another port."""
+    if len(expected) > PORT_FIELD_MAX:
+        return False
     names = [port_name(expected), port_name(actual)]
     places = [norm(s.partition(",")[2]) for s in (expected, actual)]
     if all(places):
@@ -273,9 +277,12 @@ def port_misspelled(expected, actual):
         if place and not places[i]:
             names[i] = names[i].removesuffix(f" {place}")
     want, got = names
+    if not any(places):
+        while " " in want and " " in got and want.rsplit(" ", 1)[1] == got.rsplit(" ", 1)[1]:
+            want, got = want.rsplit(" ", 1)[0], got.rsplit(" ", 1)[0]
     if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
         return False
-    runs = [{" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in (want.split(), got.split())]
+    runs = [{" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in map(str.split, names)]
     return not (runs[1] - runs[0]) & PORTS
 
 
