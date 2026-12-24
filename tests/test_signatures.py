@@ -429,5 +429,38 @@ class HostileText(unittest.TestCase):
                     self.assertLess(time.time() - t, 3)
 
 
+class WordingFoundByTheVerifier(unittest.TestCase):
+    def test_a_signing_block_without_the_word_signed_is_for_review(self):
+        company = "KESTREL RIDGE RESOURCES (PTY) LTD"
+        for block in (f"For {company}\nJ. Smith\nDirector", f"For {company}", f"On behalf of {company}\nJ. Smith, Director", f"p.p. {company}\nJ. Smith",
+                      f"Yours faithfully,\nJ. Smith\n{company}", "Authorized by: J. Smith", f"For {company}\nJ. Smith\nAuthorised Officer",
+                      "Name: J. Smith\nTitle: Director", "J. Smith\nManaging Director"):
+            with self.subTest(block):
+                self.assertEqual(invoice_severity(block), "review")
+
+    def test_other_lines_with_for_are_no_signing_block(self):
+        for line in ("For 90 PCT of the provisional value", "For account and risk of the buyer: Orient", "For delivery at Shanghai\nQuantity: 5", "For KESTREL RIDGE RESOURCES\nSignature: ______"):
+            with self.subTest(line):
+                self.assertEqual(invoice_severity(line), "discrepancy")
+
+    def test_a_condition_that_asks_for_no_signature_raises_nothing(self):
+        for condition in ("FACSIMILE SIGNATURES ON DOCUMENTS ARE ACCEPTABLE.", "DOCUMENTS WILL BE RELEASED AGAINST A SIGNED TRUST RECEIPT.",
+                          "DOCUMENTS TO BE RELEASED TO THE APPLICANT AGAINST HIS SIGNED WAIVER.", "INVOICE WITH FACSIMILE SIGNATURE ACCEPTABLE."):
+            with self.subTest(condition):
+                self.assertEqual(about(report(*presentation(conditions=condition))), [])
+
+    def test_a_condition_with_an_exception_still_goes_to_review(self):
+        r = report(*presentation(conditions="ALL DOCUMENTS MUST BE SIGNED EXCEPT PACKING LIST."))
+        self.assertEqual({severity for severity, _, _ in about(r)}, {"review"})
+
+    def test_a_cover_note_number_as_the_title_is_a_cover_note(self):
+        for title, severities in (("COVER NOTE No: HMI-CN-88310", ["discrepancy"]), (f"{TITLE}\nIssued in lieu of cover note no. 5", []),
+                                  ("MARINE CARGO INSURANCE\nCover note no: 5", ["review"])):
+            with self.subTest(title):
+                lc, docs = corrected()
+                docs[INSURANCE] = swap(docs[INSURANCE], TITLE, title)
+                self.assertEqual([s for s, _, _ in about(report(lc, docs), "insurance_document_type")], severities)
+
+
 if __name__ == "__main__":
     unittest.main()
