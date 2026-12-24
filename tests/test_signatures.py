@@ -94,6 +94,18 @@ class AMentionAlwaysAsksForAPerson(unittest.TestCase):
         lc, docs = presentation()
         self.assertReview(report(swap(lc, "\n:47A:", "\n:47A:+INVOICE TO BE SIGNED\n:47A:"), docs))
 
+    def test_a_repeated_field_and_an_amendment(self):
+        lc, docs = presentation()
+        twice = swap(lc, "\n:47A:", "\n:47A:+INVOICE TO BE SIGNED\n:47A:")
+        head, tail = ":20:LC-SAMPLE-260914\n:26E:1\n:30:261001\n", "\nBENEFICIARY RESPONSE: ACCEPTED\n"
+        self.assertReview(report(twice, docs, amendments=[f"{head}:72Z:NO OTHER CHANGE{tail}"]))
+        self.assertEqual(report(lc, docs, amendments=[f"{head}:72Z:NO OTHER CHANGE{tail}"])["verdict"], "COMPLIANT")
+        for text in (":47B:+INVOICE TO BE SIGNED", ":47B:/ADD/+INVOICE TO BE SIGNED\n:47B:/ADD/+NO FAX COPIES", ":47A:/ADD/+INVOICE TO BE SIGNED"):
+            with self.subTest(text):
+                self.assertReview(report(lc, docs, amendments=[f"{head}{text}{tail}"]))
+        rejected = f"{head}:47B:+INVOICE TO BE SIGNED\nBENEFICIARY RESPONSE: REJECTED\n"
+        self.assertEqual(report(lc, docs, amendments=[rejected])["verdict"], "COMPLIANT")
+
     def test_four_interfaces_agree(self):
         lc, docs = presentation("COMMERCIAL INVOICE MUST BE SIGNED.", foot={"commercial_invoice": "Signature: ________"})
         want = mentions(report(lc, docs))
@@ -131,7 +143,8 @@ class WhatTheReviewShows(unittest.TestCase):
         self.assertIn("The clause also names: bill of lading.", found)
 
     def test_document_not_clear(self):
-        for clause in ("ALL DOCUMENTS EXCEPT THE PACKING LIST MUST BE SIGNED", "BENEFICIARY'S SIGNED STATEMENT", "EACH DOCUMENT MUST BEAR A SIGNATURE"):
+        for clause in ("ALL DOCUMENTS EXCEPT THE PACKING LIST MUST BE SIGNED", "BENEFICIARY'S SIGNED STATEMENT",
+                       "BENEFICIARY'S SIGNED CERTIFICATE STATING THAT A COPY OF THE INVOICE WAS SENT", "SIGNED CERTIFICATE OF ORIGIN SHOWING THE INVOICE NUMBER", "EACH DOCUMENT MUST BEAR A SIGNATURE"):
             document, found = self.shown(clause)
             self.assertEqual(document, "Document not clear")
             self.assertIn(f'"{clause}"', found)
@@ -164,7 +177,8 @@ class SignatureWords(unittest.TestCase):
         for text in ("SIGN", "SIGNS", "signed", "SIGNING", "UNSIGNED", "COUNTER-SIGNED", "CO-SIGNED", "HANDSIGNED", "E-SIGNED", "DOCUSIGN", "SIGNATURE(S)",
                      "SIGNATORIES", "UNDERSIGNED", "AUTOGRAPHED", "INVOICE SGD BY", "SGD 3 ORIGINALS", "AUTH. SIG.", "SIGND", "SGND", "SIGNAT.",
                      "DULYSIGNED", "ALLSIGNED", "AS SIGNED", "S I G N E D", "SIG-\nNED", "SIGNA\nTURE", "ARE S I G N E D", "5IGNED", "S1GNED", "SlGNED", "$IGNED",
-                     "SIGNE0", "51GNATVRE", "S!GNATURE", "SINGED", "SIGEND", "SIGNTAURE", "SIGNITURE", "SIGANTURES", "ＳＩＧＮＥＤ", "SIG\u00adNED", "CONSIGNED AND SIGNED"):
+                     "SIGNE0", "51GNATVRE", "S!GNATURE", "SINGED", "SIGEND", "SIGNTAURE", "SIGNITURE", "SIGANTURES", "ＳＩＧＮＥＤ", "SIG\u00adNED", "CONSIGNED AND SIGNED",
+                     "SICMATURE", "SG0INATURE", "SNIATURE", "SILICON S I G N E D", "NO. 4711 SGD BY SELLER", "SGD 10 COPIES", "OF 3 SGD"):
             with self.subTest(text):
                 self.assertIsNotNone(find_signature_word(f"INVOICE {text} IN 3 COPIES"))
 
@@ -175,8 +189,9 @@ class SignatureWords(unittest.TestCase):
                     self.assertIsNotNone(find_signature_word(typo), typo)
 
     def test_other_words(self):
-        for text in ("CONSIGNED TO ORDER", "CON\nSIGNED TO ORDER", "CONSIGNEE", "ASSIGNED", "UNASSIGNED", "DESIGNED", "DESIGNATED", "RESIGNED", "AT SIGHT", "SIGHTED", "SIGNIFICANT",
-                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "CHARGES OF SGD 80.00", "SGD 1,000", "80.00 SGD", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO"):
+        for text in ("CONSIGNED TO ORDER", "CON\nSIGNED TO ORDER", "CONSIG-\nNED", "CONSIGNEE", "ASSIGNED", "ASSIG\nNED", "UNASSIGNED", "DESIGNED", "DESIGNATED", "RESIGNED", "AT SIGHT", "SIGHTED", "SIGNIFICANT",
+                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "CHARGES OF SGD 80.00", "SGD 1,000", "80.00 SGD", "50,000 SGD", "A FEE OF 150 SGD WILL BE DEDUCTED",
+                     "SGD 5 PER DOCUMENT", "BAGS 16 NATURAL RUBBER", "S16 NATURAL", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO"):
             with self.subTest(text):
                 self.assertIsNone(find_signature_word(text))
 
@@ -250,6 +265,12 @@ class CoverNote(unittest.TestCase):
         lc, docs = presentation()
         docs["09_note.txt"] = "COVER NOTE\nTo the bank\nJohannesburg\nDear Sirs, we enclose the invoice, the bill of lading and the insurance certificate.\n"
         self.assertEqual(report(lc, docs)["verdict"], "COMPLIANT")
+
+    def test_a_letter_that_lists_the_insurance_certificate_is_not_insurance(self):
+        for letter in ("COVER NOTE\nTo: ZETA FICTIONAL BANK\nRef: LC\nPlease find attached the invoice and the insurance certificate.\n",
+                       "COVER NOTE\nZETA FICTIONAL BANK\nLC\nInvoice, bill of lading, insurance certificate\n"):
+            lc, docs = presentation()
+            self.assertEqual(report(lc, {**docs, "09_note.txt": letter})["verdict"], "COMPLIANT")
 
     def test_scan_is_not_checked_and_keeps_the_line_that_passed(self):
         lc, docs = presentation()

@@ -10,26 +10,33 @@ EXACT = {"SIGN", "SIGNS", "SIGNER", "SIGNERS", "SIG", "SIGS", "SIGD", "SIGND", "
 INSIDE = re.compile(r"SIGNED|SIGNING|SIGNAT|AUTOGRAPH|^SIGNA$|^(?:COUNTER|CO|PRE|HAND|E|DOCU)-?SIGNS?$")
 ONE_ERROR = ("SIGNED", "SIGNING", "UNSIGNED")
 TWO_ERRORS = ("SIGNATURE", "SIGNATURES", "SIGNATORY", "SIGNATORIES", "COUNTERSIGNED")
-OTHER_WORDS = re.compile(r"^(?:RE|UN|NON|PRE|MIS|SUB)?(?:CONSIGN|ASSIGN|DESIGN|RESIGN)|^LIGATURE")
-SPLIT = re.compile(r"(?<!CON)SIGN(?:ED|ATUR|ATOR)")
+OTHER_WORDS = re.compile(r"^(?:RE|UN|NON|PRE|MIS|SUB)?(?:CON|AS|DE|RE)SIGN(?!ATUR|ATOR(?:Y|IES))|^LIGATURES?$")
+SPLIT = re.compile(r"SIGN(?:ED|ATURE|ATOR(?:Y|IES))")
 LOOKALIKES = str.maketrans("013456789|!$", "OIEASGTBGIIS")
 WORD = re.compile(r"[^\W_]+(?:[|!$][^\W_]+)*")
-SINGAPORE_DOLLARS = re.compile(r"\bSGD\s*\d[\d.,']*\d|\d[.,]\d\d\s*SGD\b", re.IGNORECASE)
+COPIES = r"(?:ORIGINAL|COP(?:Y|IES)|FOLD|SETS?)"
+SINGAPORE_DOLLARS = re.compile(
+    rf"\bSGD\s*\d[\d.,']*\d(?![\d.,'])(?!\s*{COPIES})|\bSGD\s*\d(?=\s*(?:PER|EACH|FOR|WILL)\b|\s*/|\W*$)"
+    r"|(?:\d[.,]\d{2,3}|\b(?:OF|FEES?|CHARGES?|AMOUNT|PLUS|:)\s*\d{2,})\s*SGD\b(?!\s*(?:BY|AND|IN)\b)", re.IGNORECASE)
 
 
 def within(a, b, errors):
     """Is a at most this many typing errors from b? One error: a letter wrong, missing or extra, or two neighbours swapped."""
     if abs(len(a) - len(b)) > errors:
         return False
-    before, row = [], list(range(len(b) + 1))
+    rows, seen = [list(range(len(b) + 1))], {}
     for i, x in enumerate(a, 1):
-        older, before, row = before, row, [i]
+        row, match = [i], 0
         for j, y in enumerate(b, 1):
-            best = min(before[j] + 1, row[j - 1] + 1, before[j - 1] + (x != y))
-            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
-                best = min(best, older[j - 2] + 1)
+            best = min(rows[-1][j] + 1, row[-1] + 1, rows[-1][j - 1] + (x != y))
+            if match and y in seen:
+                best = min(best, rows[seen[y] - 1][match - 1] + (i - seen[y] - 1) + 1 + (j - match - 1))
+            if x == y:
+                match = j
             row.append(best)
-    return row[-1] <= errors
+        rows.append(row)
+        seen[x] = i
+    return rows[-1][-1] <= errors
 
 
 @lru_cache(maxsize=20_000)
@@ -40,7 +47,7 @@ def is_signature_word(word):
         return False
     if word in EXACT or INSIDE.search(letters):
         return True
-    if sum(c.isalpha() for c in word) < 3 or len(set("SIGN") & set(letters)) < 3:
+    if sum(c.isalpha() for c in word) < 3 or len(set("SIGN") & set(letters)) < 2:
         return False
     return any(within(letters, w, 1) for w in ONE_ERROR) or any(within(letters, w, 2) for w in TWO_ERRORS)
 
@@ -48,8 +55,9 @@ def is_signature_word(word):
 def find_signature_word(text):
     """Where the first one starts in text, or None. Also finds one broken by a space, a hyphen or a line end."""
     money = [m.span() for m in SINGAPORE_DOLLARS.finditer(text)]
-    joined, places, hits = [], [], []
-    previous = ""
+    hits: list[int] = []
+    starts: dict[int, tuple[str, int]] = {}  # where each printed word begins in the joined text: its letters, its place in text
+    pieces, length, previous = [], 0, ""
     for m in WORD.finditer(text):
         word = "".join(c for c in unicodedata.normalize("NFKD", m[0]).upper() if not unicodedata.combining(c))
         letters = word.translate(LOOKALIKES)
@@ -57,11 +65,20 @@ def find_signature_word(text):
         if not other and is_signature_word(word) and not any(a <= m.start() < b for a, b in money):
             hits.append(m.start())
             break
-        joined.append("." if other else letters)
-        places += [m.start()] * len(joined[-1])
+        starts[length] = (letters, m.start())
+        pieces.append("." if other or (word.isdigit() and len(word) > 1) else letters)
+        length += len(pieces[-1])
         previous = letters
-    if split := SPLIT.search("".join(joined)):
-        hits.append(places[split.start()])
+    joined = "".join(pieces)
+    for m in SPLIT.finditer(joined):
+        # "CONSIG" + "NED" is consigned. "AS" + "SIG" + "NED" is signed: there the prefix is a word of its own.
+        if any(joined.startswith(p, m.start() - len(p)) and (w := starts.get(m.start() - len(p))) and (p == "CON" or w[0] != p) for p in ("CON", "AS", "DE", "RE")):
+            continue
+        begin = m.start()
+        while begin not in starts:
+            begin -= 1
+        hits.append(starts[begin][1])
+        break
     return min(hits, default=None)
 
 
