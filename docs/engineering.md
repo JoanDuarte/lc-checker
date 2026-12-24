@@ -141,7 +141,7 @@ This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is t
 
 **Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" joined to other letters (SGDBY, INVOICESGD) or split (S.G.D.) is not recognised.
 
-**Known gap: short words joined by `|`, `!` or `$`.** Sign, signs, signer, signers, countersign, co-sign, e-sign, DocuSign, the abbreviations except signat, and some misspellings are not recognised when one of these symbols joins them to another word or number (SIGN!STAMP, COPIES|SIGN|DATE, SGD$150). If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Words that contain "signed", "signing", "signat" or "autograph" are still found (SIGNED!STAMPED).
+**Known gap: words joined by `|`, `!` or `$`.** Sign, signs, signer, signers, countersign, co-sign, e-sign, DocuSign, the abbreviations except signat, and some misspellings may not be recognised when one of these symbols joins them to another word or number (SIGN!STAMP, COPIES|SIGN|DATE, SGD$150). If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Words that contain "signed", "signing", "signat" or "autograph" are still found (SIGNED!STAMPED), except after a word that starts with consign, assign, design or resign (CONSIGNEE|SIGNED).
 
 **SGD counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a 46A or 47A clause that writes Singapore dollars as "SGD" gets a review it may not need. "S$150" and "Singapore dollars" in words do not.
 
