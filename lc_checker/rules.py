@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import DOC_NAMES, port_matches
+from .parse import DOC_NAMES, norm, port_matches, port_misspelled
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -36,10 +36,6 @@ def currency_code(s, prefer=None):
         return prefer
     words = next((c for w, c in CURRENCY_WORDS.items() if w in up), None)
     return words or (codes[0] if codes else up[:3])
-
-
-def norm(s):
-    return " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (s or "").upper()).split())
 
 
 def money(x, ccy="USD"):
@@ -145,10 +141,19 @@ def ports(lc, docs):
             val = d.get(field)
             if not val or not lc[lc_field]:
                 continue
-            if not port_matches(lc[lc_field], val):
+            if port_matches(lc[lc_field], val):
+                continue
+            label = field.replace("_", " ")
+            shows = f"{label.capitalize()} shows \"{val}\"; the credit says \"{lc[lc_field]}\"."
+            if port_misspelled(lc[lc_field], val):
+                out.append(Finding("ports", REVIEW, name(d["kind"]), f"UCP 600 Art. 20(a)(iii); {ref}; ISBP 821 A23",
+                                   f"{shows} The names differ by one letter and the document's name is not in this tool's port list, "
+                                   "so it looks like a typing error.",
+                                   "Check the original: if it names another port, it is a discrepancy. The bank's examiner decides "
+                                   "whether a typing error matters. If there is time, ask the issuer to correct it."))
+            else:
                 out.append(Finding("ports", DISCREPANCY, name(d["kind"]), f"UCP 600 Art. 20(a)(iii); {ref}",
-                                   f"{field.replace('_', ' ').capitalize()} shows \"{val}\"; the credit says \"{lc[lc_field]}\".",
-                                   f"Have the issuer correct the {field.replace('_', ' ')} to {lc[lc_field]}."))
+                                   shows, f"Have the issuer correct the {label} to {lc[lc_field]}."))
     return out or [Finding("ports", OK, "All", "UCP 600 Art. 20(a)(iii)", "Ports of loading and discharge match 44E/44F.")]
 
 

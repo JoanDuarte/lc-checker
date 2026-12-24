@@ -7,6 +7,12 @@ import math
 import re
 from datetime import date
 
+from .ports import PORTS
+
+PORT_FIELD_MAX = 65  # SWIFT format of 44E and 44F: 65x
+LISTED_PORTS = {" ": PORTS, "": frozenset(p.replace(" ", "") for p in PORTS)}  # by what joins the words
+
+
 def parse_swift_date(s):
     """YYMMDD -> date (SWIFT uses 2-digit years)."""
     s = s.strip()[:6]
@@ -232,14 +238,61 @@ def parse_date(s):
         raise ValueError(f"impossible date {s.strip()[:40]!r}") from None
 
 
+def norm(s):
+    return " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (s or "").upper()).split())
+
+
+def port_name(s):
+    """'Port of Shanghai, China' -> 'SHANGHAI'."""
+    return re.sub(r"\s+PORT$", "", re.sub(r"^PORT OF\s+", "", norm((s or "").split(",", 1)[0]))).strip()
+
+
 def port_matches(expected, actual):
     """True when the full port name before the comma appears as a whole phrase in actual."""
-    head = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (expected or "").split(",", 1)[0].upper()).split())
-    key = re.sub(r"\s+PORT$", "", re.sub(r"^PORT OF\s+", "", head)).strip()
+    key = port_name(expected)
     if not key:
         return True
-    haystack = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (actual or "").upper()).split())
-    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9])", haystack))
+    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9])", norm(actual)))
+
+
+def one_edit_apart(a, b):
+    """One character wrong, missing or extra, or two neighbours swapped."""
+    if a == b:
+        return False
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    a, b = a[i:], b[i:]
+    return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[1::-1] and a[2:] == b[2:])
+
+
+def phrases(name, joiner):
+    words = name.split()
+    return {joiner.join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+
+
+def port_misspelled(expected, actual):
+    """True when actual looks like expected with one typing error, and not like another port."""
+    if len(expected) > PORT_FIELD_MAX:
+        return False
+    expected, actual = expected.replace("/", " "), actual.replace("/", " ")
+    names = [port_name(expected), port_name(actual)]
+    places = [norm(s.partition(",")[2]) for s in (expected, actual)]
+    if all(places):
+        a, b = (set(p.split()) for p in places)
+        if not (a <= b or b <= a):
+            return False
+    for i, place in enumerate(reversed(places)):
+        if place and not places[i]:
+            names[i] = names[i].removesuffix(f" {place}")
+    want, got = names
+    if not any(places):
+        while " " in want and " " in got and want.rsplit(" ", 1)[1] == got.rsplit(" ", 1)[1]:
+            want, got = want.rsplit(" ", 1)[0], got.rsplit(" ", 1)[0]
+    if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
+        return False
+    if any(len(a) == len(b) <= 2 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A or B, Richmond CA or VA
+        return False
+    # Both spellings: "Huang Zhou" is HUANGZHOU, but Basse-Terre is not BASSETERRE.
+    return not any((phrases(names[1], joiner) - phrases(names[0], joiner)) & listed for joiner, listed in LISTED_PORTS.items())
 
 
 def parse_document(text, name=""):
