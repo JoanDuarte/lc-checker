@@ -130,6 +130,8 @@ Each check returns `discrepancy`, `review`, `not_checked` (input missing; it nev
 
 Fields 32B and 33B take the SWIFT form only (`USD300000,00`). `USD300,000` is refused with a message, because it could be 300 or 300,000.
 
+In the documents, a number that can be read in more than one way, such as `USD 281.830`, is shown for `review` and no check uses it. In 45A, 47A and the contract it is refused with a message.
+
 | # | Check | What it compares | Reference |
 |---|---|---|---|
 | 1 | Required documents | Every document listed in 46A is presented. A clause that mentions a signature is shown for `review` | Art. 3, 14(a); 46A, 47A |

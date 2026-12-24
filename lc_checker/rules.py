@@ -72,6 +72,18 @@ def presentation_dates(docs):
     return [d["presentation_date"] for d in by_kind(docs).get("cover_letter", ()) if d.get("presentation_date")]
 
 
+def unreadable(d, *fields):
+    return any(f in d.get("bad_numbers", ()) for f in fields)
+
+
+def unreadable_numbers(docs):
+    """A number with no single reading (281.830 or 1234,567 dollars) is shown to a person, never guessed."""
+    return [Finding("unreadable_number", REVIEW, doc_label(d, docs), "UCP 600 Art. 14(a)",
+                    f"{field.replace('_', ' ').capitalize()} \"{raw.strip()[:80]}\" has no single clear reading, so no check used it.",
+                    "Read the number on the original, then run the check again with it written like 300,000.00.")
+            for d in docs for field, raw in d.get("bad_numbers", {}).items()]
+
+
 def scanned(d):
     """A document read by the model from an image: there is no page text to search for what is (not) on it."""
     return d.get("text_layer") is False
@@ -158,7 +170,7 @@ def originals(lc, docs):
         for d in have.get(kind, ()):
             got = d.get("originals")
             if got is None:
-                out.append(Finding("originals", NOT_CHECKED, name(kind), "UCP 600 Art. 17", "Number of originals not stated on the document."))
+                out.append(Finding("originals", NOT_CHECKED, name(kind), "UCP 600 Art. 17", "Number of originals not stated or not readable on the document."))
             elif got < req["originals"]:
                 out.append(Finding("originals", DISCREPANCY, name(kind), "UCP 600 Art. 17; ISBP 821 section A (originals and copies)",
                                    f"{int(got)} original(s) presented; 46A requires {req['originals']}.",
@@ -282,7 +294,8 @@ def amount(lc, docs):
     for inv in invs:
         val = inv.get("amount")
         if val is None:
-            out.append(Finding("amount", NOT_CHECKED, "Commercial invoice", "UCP 600 Art. 18(b)", "No amount claimed found on the invoice."))
+            why = "The amount claimed on the invoice could not be read." if unreadable(inv, "amount") else "No amount claimed found on the invoice."
+            out.append(Finding("amount", NOT_CHECKED, "Commercial invoice", "UCP 600 Art. 18(b)", why))
         elif val <= 0:
             out.append(Finding("amount", DISCREPANCY, "Commercial invoice", "UCP 600 Art. 18(b)",
                                f"Amount claimed {money(val, lc['currency'])} is not a positive drawing amount.",
@@ -311,9 +324,11 @@ def quantity(lc, docs):
         q = d.get(unit_field)
         if q is not None and not (lo - 1e-9 <= q <= hi + 1e-9):
             out.append(Finding("quantity", DISCREPANCY, name(d["kind"]), "UCP 600 Art. 30(a)-(b); 45A",
-                               f"{q:,.3f} {lc['quantity_unit']} is outside {lo:,.3f}-{hi:,.3f} ({lc['quantity']:,.0f} +/-{lc['quantity_tol']:.0%}).",
+                               f"{q:,.3f} {lc['quantity_unit']} is outside {lo:,.3f}-{hi:,.3f} ({lc['quantity']:,.0f} +/-{lc['quantity_tol'] * 100:g}%).",
                                "Quantity outside tolerance: needs an amendment or a waiver."))
-    return out or [Finding("quantity", OK, "All", "UCP 600 Art. 30", f"Quantities within {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{lc['quantity_tol']:.0%}.")]
+    if not out and any(unreadable(d, unit_field) for d in docs):
+        return []
+    return out or [Finding("quantity", OK, "All", "UCP 600 Art. 30", f"Quantities within {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{lc['quantity_tol'] * 100:g}%.")]
 
 
 def invoice_description(lc, docs):
@@ -361,6 +376,8 @@ def data_consistency(lc, docs):
             out.append(Finding("consistency", DISCREPANCY, doc_names, "UCP 600 Art. 14(d); ISBP 821 section A",
                                "Shipping marks conflict: " + "; ".join(f"{doc_label(d, docs)} \"{v}\"" for d, v in marks) + ".",
                                "Marks may be shortened on some documents but must not conflict: copy them from the bill of lading."))
+    if not out and any(unreadable(d, "quantity_wmt", "quantity_dmt", "gross_weight_kg", "packages") for d in docs):
+        return []
     return out or [Finding("consistency", OK, "All", "UCP 600 Art. 14(d)",
                            "Weights, packages, containers, seals and marks agree across documents.")]
 
@@ -476,7 +493,7 @@ def concentrate_math(lc, docs):
                                    f"the invoice shows a provisional value of {money(inv['gross_value'], lc['currency'])}.",
                                    "Recalculate the provisional value before presenting."))
     return out or ([Finding("provisional_invoice", OK, "Commercial invoice", "46A", "Dry weights and provisional amount add up.")]
-                   if invs and pct else [])
+                   if invs and pct and not any(unreadable(d, "quantity_wmt", "quantity_dmt", "moisture", "price", "gross_value", "amount") for d in docs) else [])
 
 
 def bill_of_lading(lc, docs):
@@ -566,8 +583,8 @@ def insurance(lc, docs):
         if ccy != lc["currency"]:
             out.append(Finding("insurance_currency", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(f)(i)",
                                f"Insured in {ccy}; credit in {lc['currency']}.", f"Re-issue the cover in {lc['currency']}."))
-        if ins.get("insured_amount") is None or not base:
-            out.append(Finding("insurance_amount", NOT_CHECKED, "Insurance certificate", "UCP 600 Art. 28(f)(ii)", "Insured amount or invoice value missing."))
+        if ins.get("insured_amount") is None or not base or any(unreadable(i, "gross_value", "amount") for i in invs):
+            out.append(Finding("insurance_amount", NOT_CHECKED, "Insurance certificate", "UCP 600 Art. 28(f)(ii)", "Insured amount or invoice value missing or not readable."))
         elif ins["insured_amount"] + 0.005 < base * pct:
             out.append(Finding("insurance_amount", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(f)(ii); 46A",
                                f"Insured for {money(ins['insured_amount'], lc['currency'])}; minimum is {pct:.0%} of the {base_label} "
