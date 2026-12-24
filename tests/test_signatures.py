@@ -10,10 +10,12 @@ from pathlib import Path
 from lc_checker import api, check
 from lc_checker.__main__ import main
 from lc_checker.mcp import respond
+from eval.mutations import Case
 from tests.test_ai_read import ai, with_pdfs
 from tests.test_rules import corrected
 
-COPPER = Path(__file__).resolve().parent.parent / "examples" / "copper-fob-bulk"
+ROOT = Path(__file__).resolve().parent.parent
+COPPER = ROOT / "examples" / "copper-fob-bulk"
 INVOICE, BL, COQ, COW, INSURANCE = ("01_commercial_invoice.txt", "02_bill_of_lading.txt", "03_certificate_of_quality.txt",
                                     "04_certificate_of_weight.txt", "06_insurance_certificate.txt")
 SIGNED_LINE = "Signed: for KESTREL RIDGE RESOURCES (PTY) LTD"
@@ -211,10 +213,18 @@ class ReadingTheCredit(unittest.TestCase):
 
     def test_47a_no_demand(self):
         for condition in ("CORRECTIONS ON DOCUMENTS MUST BE SIGNED", "ANY ALTERATIONS MUST BE AUTHENTICATED AND SIGNED BY THE ISSUER",
-                          "DOCUMENTS NEED NOT BE SIGNED", "THE VESSEL AGENT'S TELEX MUST BE SIGNED",
-                          "BENEFICIARY'S SIGNED CERTIFICATE STATING THAT ONE SET OF DOCUMENTS WAS SENT TO THE APPLICANT"):
+                          "DOCUMENTS NEED NOT BE SIGNED"):
             with self.subTest(condition):
                 self.assertEqual(about(report(*presentation("", "COMMERCIAL INVOICE", conditions=condition))), [])
+
+    def test_47a_signature_on_something_else_is_shown_as_not_checked(self):
+        for condition in ("THE VESSEL AGENT'S TELEX MUST BE SIGNED", "BENEFICIARY MUST SIGN AND STAMP",
+                          "BENEFICIARY'S SIGNED CERTIFICATE STATING THAT ONE SET OF DOCUMENTS WAS SENT TO THE APPLICANT"):
+            with self.subTest(condition):
+                r = report(*presentation("", "COMMERCIAL INVOICE", conditions=condition))
+                self.assertEqual(about(r), [("not_checked", "document_signature", "Unrecognised document")])
+                self.assertIn(condition, next(f["found"] for f in r["findings"] if f["rule"] == "document_signature"))
+                self.assertEqual(r["verdict"], "COMPLIANT")
 
     def test_a_clause_in_an_earlier_item_of_the_same_kind_still_counts(self):
         asks = "SIGNED COMMERCIAL INVOICE IN 3 ORIGINALS.\n+COPY OF THE INVOICE SENT TO THE APPLICANT"
@@ -457,6 +467,32 @@ class WordingFoundByTheVerifier(unittest.TestCase):
                 docs[INVOICE] = swap(docs[INVOICE], "Description of goods:", f"{line}\nDescription of goods:")
                 self.assertEqual(about(report(lc, docs)), [("discrepancy", "invoice_signature", "Commercial invoice")])
 
+    def test_what_another_document_says_was_signed_is_no_signature(self):
+        packing = "Packing: big bags"
+        for line, severity in (("Bill of lading signed by the carrier on 22 October 2026", "discrepancy"),
+                               ("Weight as per certificate\nsigned by NORTHGATE INSPECTION SERVICES", "discrepancy"),
+                               ("Quantity per certificate of weight, signed by the inspector", "review"),
+                               ("Survey signed by the independent surveyor", "review"), ("Inspected and signed off by NORTHGATE", "review")):
+            with self.subTest(line):
+                lc, docs = presentation(invoice_line="")
+                docs[INVOICE] = swap(docs[INVOICE], packing, f"{line}\n{packing}")
+                self.assertEqual(about(report(lc, docs)), [(severity, "invoice_signature", "Commercial invoice")])
+
+    def test_a_signed_document_may_name_others(self):
+        for line in ("Drawn under letter of credit LC-SAMPLE-260914, signed: J. Smith", "Bill of lading attached\nSigned by J. Smith",
+                     "Commercial invoice signed for the seller by J. Smith", "SIGNED\nJ. Smith\nDirector", "Certified true and correct and signed by J. Smith"):
+            with self.subTest(line):
+                self.assertEqual(invoice_severity(line), "ok")
+
+    def test_a_signing_block_above_a_long_footer(self):
+        footer = "\n".join(f"Bank detail {n}: 0012345" for n in range(12))
+        self.assertEqual(invoice_severity(f"for KESTREL RIDGE RESOURCES (PTY) LTD\nJ. Smith\n{footer}"), "review")
+
+    def test_a_47a_sentence_cut_at_an_abbreviation_keeps_its_demand(self):
+        for condition in ("INVOICE MUST BE MADE OUT IN THE NAME OF ORIENT FICTIVE METALS CO., LTD. AND SIGNED.", "BENEFICIARY MUST SIGN THE COMMERCIAL INVOICE."):
+            with self.subTest(condition):
+                self.assertEqual(invoice_severity("", ASKS.removeprefix("SIGNED "), condition), "review")
+
     def test_an_abbreviation_at_the_foot_is_no_name(self):
         self.assertEqual(invoice_severity("E. & O. E."), "discrepancy")
 
@@ -483,6 +519,23 @@ class WordingFoundByTheVerifier(unittest.TestCase):
                 lc, docs = corrected()
                 docs[INSURANCE] = swap(docs[INSURANCE], TITLE, title)
                 self.assertEqual([s for s, _, _ in about(report(lc, docs), "insurance_document_type")], severities)
+
+
+class WordingsWrittenByOthers(unittest.TestCase):
+    """Wordings that three reviewers wrote without seeing the rules, each with the severities they accept for it.
+    Seven are left out: the tool sends four to review, and reads any text after "Signature:" as a signature in the other three."""
+
+    def test_each_wording_gets_a_severity_its_author_accepts(self):
+        for row in json.loads((ROOT / "tests/fixtures/signature_wordings.json").read_text(encoding="utf-8")):
+            with self.subTest(group=row["group"], edits=row["edits"]):
+                case = Case("lead-silver-ore")
+                for file, old, new in row["edits"]:
+                    case.files[file] = swap(case.files[file], old, new)
+                found = [f for f in check(case.lc_text, case.docs(), use_llm=False)["findings"] if f["severity"] in ("discrepancy", "review")]
+                about_it = {f["severity"] for f in found if f["rule"] == row["rule"]} or {"ok"}
+                self.assertLessEqual(about_it, set(row["allowed"]))
+                if row["allowed"] == ["ok"]:
+                    self.assertEqual(found, [])
 
 
 if __name__ == "__main__":

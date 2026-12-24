@@ -102,7 +102,8 @@ def signature(lc, d, docs, clauses):
     clause = next((c for c in clauses if c["certain"]), clauses[0])
     certain, asks = clause["certain"], quote(clause["text"])
     here = f"\"{d['name']}\"" if doc_label(d, docs) != name(d["kind"]) else "this document"
-    state, line = read_signature(d.get("raw") or "")
+    state, line = read_signature(d.get("raw") or "", d["kind"],
+                                 [d.get("issuer"), lc["beneficiary"] if d["kind"] in ("commercial_invoice", "packing_list") else ""])
     demand = f"{clause['field']} asks for a signature: \"{asks}\"." if certain else (
         f"{clause['field']} mentions a signature, and it is not clear that it means this document: \"{asks}\".")
     make = lambda severity, found, fix: Finding(signature_rule(d["kind"]), severity, name(d["kind"]),
@@ -130,10 +131,11 @@ def signatures(lc, docs):
         if mine and kind != "cover_letter":
             asked += mine
             out += [f for d in presented if (f := signature(lc, d, docs, mine))]
-    unknown = [c["text"] for c in clauses if c["kind"] is None and c["field"] == "46A"]
+    strange = [c for c in clauses if c["kind"] == "other" or (c["kind"] is None and c["field"] == "46A")]
+    unknown, fields = [c["text"] for c in strange], " and ".join(sorted({c["field"] for c in strange}))
     if unknown:
-        out.append(Finding("document_signature", NOT_CHECKED, "Unrecognised document", "46A; ISBP 821 section A (signatures)",
-                           "46A asks for a signature on a document this tool does not recognise: " + "; ".join(f"\"{quote(t)}\"" for t in unknown[:5])
+        out.append(Finding("document_signature", NOT_CHECKED, "Unrecognised document", f"{fields}; ISBP 821 section A (signatures)",
+                           f"{fields} mentions a signature on something this tool does not recognise as a document it checks: " + "; ".join(f"\"{quote(t)}\"" for t in unknown[:5])
                            + (f" and {len(unknown) - 5} more" if len(unknown) > 5 else "") + ". Confirm by eye that it is there and signed."))
     signed = ", and signed where the credit asks" if asked and not out else ""
     if signed and any(NAMES_SIGNER.search(c["text"].upper()) for c in asked):
