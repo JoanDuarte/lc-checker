@@ -23,7 +23,8 @@ export function DocumentView({ doc, findings, onClose }: { doc: Doc | null; find
   const marks = new Map<string, { field: string; tone: string }>()
   for (const [field, c] of cells) {
     if (!c.quote) continue
-    const tone = flagged(c, findings) ? "discrepancy" : c.status === "parsed" || c.status === "verified" ? "plain" : "review"
+    const f = flagged(c, findings)
+    const tone = f ? (f.severity === "discrepancy" ? "discrepancy" : "review") : c.status === "parsed" || c.status === "verified" ? "plain" : "review"
     marks.set(c.quote.trim(), { field, tone })
   }
   const lines = doc.text ? doc.text.split("\n") : []
@@ -60,11 +61,11 @@ export function DocumentView({ doc, findings, onClose }: { doc: Doc | null; find
               const [label, variant] = STATUS[c.status] ?? [c.status, "outline"]
               const f = flagged(c, findings)
               return (
-                <div key={field} className={cn("rounded-sm border p-2", f && "border-discrepancy-border bg-discrepancy-surface")}>
+                <div key={field} className={cn("rounded-sm border p-2", f && (f.severity === "discrepancy" ? "border-discrepancy-border bg-discrepancy-surface" : "border-review-border bg-review-surface"))}>
                   <dt className="flex items-center justify-between gap-2"><Code className="text-muted-foreground">{field}</Code>
                     <Badge variant={variant}>{label}</Badge></dt>
                   <dd className="mt-1 font-medium break-words">{c.value}{c.page ? <span className="text-muted-foreground"> · p. {c.page}</span> : null}</dd>
-                  {f && <dd className="mt-1 text-discrepancy">{f.reference}</dd>}
+                  {f && <dd className={cn("mt-1", f.severity === "discrepancy" ? "text-discrepancy" : "text-review")}>{f.reference}</dd>}
                 </div>
               )
             })}
