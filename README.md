@@ -97,7 +97,7 @@ Fixing first is dearer and still needs a waiver, because re-issuing a document c
 
 ## Engineering
 
-`python eval/run.py` gets **70 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 3 misses are hard cases written to show where the rules stop.
+`python eval/run.py` gets **71 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 2 misses are hard cases written to show where the rules stop.
 The public demo was attacked deliberately after it went live: nested JSON that killed the Worker, quadratic parsing, `Infinity`, impossible dates, no rate limit; each is fixed and has a test.
 Python 3.10+, standard library only; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).
@@ -119,6 +119,7 @@ Built with Claude Code: nearly every commit carries a `Co-Authored-By: Claude` t
 - **A pre-check, not a legal opinion.** The examiner decides; check every finding against the originals.
 - **20 presentation rules, not all of UCP 600**, MT700/MT707 only (no ISP98, URR 725 or eUCP), and clauses are recognised by keyword.
 - **Text input is semi-structured** (`Label: value`); scans need the optional AI path. The samples are synthetic and the cost figures are defaults to replace with your bank's.
+- **Port typos:** only a one-letter difference in a name of 5 or more letters goes to `review`, and the port list behind it is not complete.
 - Full list in [docs/engineering.md](docs/engineering.md#honest-limits).
 
 ## Reference: the 20 presentation checks
@@ -132,7 +133,7 @@ Each check returns `discrepancy`, `review`, `not_checked` (input missing; it nev
 | 3 | Expiry | Presentation date on or before the expiry date (31D) | Art. 6(d)–(e) |
 | 4 | Presentation period | Days from shipment to presentation vs. field 48 (21 days by default) | Art. 14(c); 48 |
 | 5 | Latest shipment | B/L on-board date vs. 44C | Art. 20(a)(ii); 44C |
-| 6 | Ports | Loading / discharge port on every document that states one vs. 44E / 44F | Art. 20(a)(iii) |
+| 6 | Ports | Loading / discharge port on every document that states one vs. 44E / 44F; a likely one-letter typo is `review` | Art. 20(a)(iii); ISBP 821 A23 |
 | 7 | Transhipment | B/L transhipment vs. 43T (containers on one B/L allowed) | Art. 20(c) |
 | 8 | Invoice parties & currency | Issued by the beneficiary, made out to the applicant, in the credit currency | Art. 18(a) |
 | 9 | Amount | Invoice amount within 32B plus the 39A tolerance | Art. 18(b), 30(a) |

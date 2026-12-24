@@ -6,12 +6,12 @@ when its rule and the document it names match an expected (rule, document) pair;
 
 | | all cases, including the 3 hard ones | without the hard cases |
 |---|---|---|
-| Cases exactly right | **70 / 73** | 70 / 70 |
-| Precision | **98.4%** (61 of 62 flagged were expected) | 100.0% (61 of 61) |
+| Cases exactly right | **71 / 73** | 70 / 70 |
+| Precision | **100.0%** (61 of 61 flagged were expected) | 100.0% (61 of 61) |
 | Recall | **96.8%** (61 of 63 expected were flagged) | 100.0% (61 of 61) |
 | Traps with no false alarm | 12 / 12 | |
 
-Cases: 70 regular cases (56 planted, 12 traps, 2 clean) plus 3 hard cases written after the first run to show where the rules stop (0 of 3 handled; see `eval/hard.json`). What it misses: a misspelt port it flags although ISBP 821 A23 tolerates it (names are matched literally), and an insurance cover note or an unsigned invoice it lets through (no rule checks the document type or signatures).
+Cases: 70 regular cases (56 planted, 12 traps, 2 clean) plus 3 hard cases written after the first run to show where the rules stop (1 of 3 handled; see `eval/hard.json`). What it misses: an insurance cover note and an unsigned invoice, which it lets through (no rule checks the document type or signatures).
 
 **First run (before fixes): precision 96.8%, recall 100%, 68/70 cases exact.** The two false alarms were real bugs, both fixed: insurance cover was priced on the amount drawn instead of the CIF value (Art. 28(f)(ii)), and 'US Dollars (USD)' was not read as USD.
 
@@ -122,6 +122,6 @@ These cases are synthetic and written by the author of the rules, so the numbers
 | trap | lead-silver-ore/trap-seal-order | – | – | – |
 | trap | lead-silver-ore/trap-weight-decimals | – | – | – |
 | trap | lead-silver-ore/trap-amount-in-words-currency | – | – | – |
-| hard | lead-silver-ore/hard-port-misspelled | – | – | ports (Bill of lading) |
+| hard | lead-silver-ore/hard-port-misspelled | – | – | – |
 | hard | lead-silver-ore/hard-insurance-cover-note | insurance_document_type (Insurance certificate) | insurance_document_type (Insurance certificate) | – |
 | hard | lead-silver-ore/hard-invoice-unsigned | invoice_signature (Commercial invoice) | invoice_signature (Commercial invoice) | – |

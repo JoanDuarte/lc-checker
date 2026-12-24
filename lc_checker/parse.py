@@ -7,6 +7,9 @@ import math
 import re
 from datetime import date
 
+from .ports import PORTS
+
+
 def parse_swift_date(s):
     """YYMMDD -> date (SWIFT uses 2-digit years)."""
     s = s.strip()[:6]
@@ -232,14 +235,48 @@ def parse_date(s):
         raise ValueError(f"impossible date {s.strip()[:40]!r}") from None
 
 
+def norm(s):
+    return " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (s or "").upper()).split())
+
+
+def port_name(s):
+    """'Port of Shanghai, China' -> 'SHANGHAI'."""
+    return re.sub(r"\s+PORT$", "", re.sub(r"^PORT OF\s+", "", norm((s or "").split(",", 1)[0]))).strip()
+
+
 def port_matches(expected, actual):
     """True when the full port name before the comma appears as a whole phrase in actual."""
-    head = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (expected or "").split(",", 1)[0].upper()).split())
-    key = re.sub(r"\s+PORT$", "", re.sub(r"^PORT OF\s+", "", head)).strip()
+    key = port_name(expected)
     if not key:
         return True
-    haystack = " ".join(re.sub(r"[^A-Z0-9/ ]", " ", (actual or "").upper()).split())
-    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9])", haystack))
+    return bool(re.search(rf"(?<![A-Z0-9]){re.escape(key)}(?![A-Z0-9])", norm(actual)))
+
+
+def one_edit_apart(a, b):
+    """One character wrong, missing or extra, or two neighbours swapped."""
+    if a == b:
+        return False
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    a, b = a[i:], b[i:]
+    return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[1::-1] and a[2:] == b[2:])
+
+
+def port_misspelled(expected, actual):
+    """True when actual looks like expected with one typing error, and not like another port."""
+    names = [port_name(expected), port_name(actual)]
+    places = [norm(s.partition(",")[2]) for s in (expected, actual)]
+    if all(places):
+        a, b = (set(p.split()) for p in places)
+        if not (a <= b or b <= a):
+            return False
+    for i, place in enumerate(reversed(places)):
+        if place and not places[i]:
+            names[i] = names[i].removesuffix(f" {place}")
+    want, got = names
+    if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
+        return False
+    runs = [{" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in (want.split(), got.split())]
+    return not (runs[1] - runs[0]) & PORTS
 
 
 def parse_document(text, name=""):
