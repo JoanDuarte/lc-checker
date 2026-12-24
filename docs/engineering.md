@@ -135,10 +135,12 @@ This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is t
 | | Found |
 |---|---|
 | Words | sign, signs, signer, signing, signed, signature, signatory, signatories, and any longer word that contains "signed", "signing", "signat" or "autograph" (unsigned, countersigned, undersigned, "dulysigned"); countersign, co-sign, e-sign, DocuSign |
-| Abbreviations | sgd (also in SGD80), sig, sigs, sigd, signd, sgnd, sgned, signat. |
+| Abbreviations | sgd (alone or joined to a number: SGD80, 150SGD, SGD15DEC2026, SGD50K), sig, sigs, sigd, signd, sgnd, sgned, signat. |
 | Typing and scanning errors | one wrong, missing, extra or swapped letter in signed, signing or unsigned; two in signature(s), signatory, signatories or countersigned. A digit or symbol that looks like a letter counts as that letter (S1GNED, 5IGNATURE) |
 | Broken words | a space, a hyphen or a line end inside signed, signature or signatory (SIGNA TURE, S I G N E D) |
 
-**Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words.
+**Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" joined to other letters (SGDBY, INVOICESGD) or split (S.G.D.) is not recognised.
 
-**SGD always counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a credit that names an amount in Singapore dollars gets a review it may not need.
+**SGD counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a credit that names an amount in Singapore dollars gets a review it may not need.
+
+**A cap on typing errors.** One request compares at most 5,000 different misspelled words with this list, over the credit, the amendments and the documents together. Past that, every word with nearly the same letters counts as found, so the result is at least `REVIEW`.

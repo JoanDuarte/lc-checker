@@ -8,11 +8,12 @@ import time
 import unittest
 from itertools import islice, permutations
 from pathlib import Path
+from unittest import mock
 
 from lc_checker import api, check
 from lc_checker.__main__ import main
 from lc_checker.mcp import respond
-from lc_checker.signature_words import excerpt, signature_mentions
+from lc_checker.signature_words import CLOSE_MAX, excerpt, signature_mentions, within
 from tests.test_ai_read import ai, with_pdfs
 from tests.test_rules import corrected
 
@@ -191,7 +192,8 @@ class SignatureWords(unittest.TestCase):
                      "DULYSIGNED", "ALLSIGNED", "AS SIGNED", "S I G N E D", "SIG-\nNED", "SIGNA\nTURE", "ARE S I G N E D", "5IGNED", "S1GNED", "SlGNED", "$IGNED",
                      "SIGNE0", "51GNATVRE", "S!GNATURE", "SINGED", "SIGEND", "SIGNTAURE", "SIGNITURE", "SIGANTURES", "ＳＩＧＮＥＤ", "SIG\u00adNED", "CONSIGNED AND SIGNED",
                      "SICMATURE", "SG0INATURE", "SNIATURE", "SILICON S I G N E D", "NO. 4711 SGD BY SELLER", "SGD 10 COPIES", "OF 3 SGD",
-                     "SGD 15 DECEMBER 2026 BY MASTER", "50,000 SGD IN CASH", "CHARGES OF SGD 80.00", "SGD80", "150SGD"):
+                     "SGD 15 DECEMBER 2026 BY MASTER", "50,000 SGD IN CASH", "CHARGES OF SGD 80.00", "SGD80", "150SGD", "B/L SGD15DEC2026", "FEE SGD50K",
+                     "SGD150PER SET", "SGD2M", "SGD15TH DECEMBER"):
             with self.subTest(text):
                 self.assertTrue(signature_mentions([f"INVOICE {text} IN 3 COPIES"]))
 
@@ -203,7 +205,8 @@ class SignatureWords(unittest.TestCase):
 
     def test_other_words(self):
         for text in ("CONSIGNED TO ORDER", "CON\nSIGNED TO ORDER", "CONSIG-\nNED", "CONSIGNEE", "ASSIGNED", "ASSIG\nNED", "UNASSIGNED", "DESIGNED", "DESIGNATED", "RESIGNED", "AT SIGHT", "SIGHTED", "SIGNIFICANT",
-                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "BAGS 16 NATURAL RUBBER", "S16 NATURAL", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO"):
+                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "BAGS 16 NATURAL RUBBER", "S16 NATURAL", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO",
+                     "SGDBY MASTER", "INVOICESGD"):
             with self.subTest(text):
                 self.assertEqual(signature_mentions([text]), [])
 
@@ -230,6 +233,45 @@ class SignatureWords(unittest.TestCase):
                     t = time.process_time()
                     report(lc, docs)
                     self.assertLess(time.process_time() - t, 3)
+
+    def assertFast(self, lc, files, limit=3):
+        t = time.process_time()
+        r = check(lc, files, use_llm=False)
+        self.assertLess(time.process_time() - t, limit)
+        return r
+
+    def test_thousands_of_documents_are_read_in_linear_time(self):
+        """A cost that grows with the square of the number of documents, or with documents times clauses, takes minutes here."""
+        n = 8_000
+        asked = "+INVOICE, INSURANCE AND PACKING LIST TO BE SIGNED\n"
+        for text in ("INVOICE", "INVOICE\nSIGNED", "INSURANCE\nCOVER NOTE", "INSURANCE\nREPLACES COVER NOTE", "COVER NOTE\nASSURED"):
+            for extra in (asked, "+COVER NOTE\n" * n, "+QUIET X\n" * n, "+INSURANCE COVER NOTE " + "A " * n + "\n", "+SIGNED INSURANCE COVER NOTE\n" * n):
+                with self.subTest(text=text, clauses=extra[:20]):
+                    lc, docs = presentation()
+                    r = self.assertFast(swap(lc, "\n:47A:", f"\n:47A:{extra}"), [*docs.items(), *[("a", text)] * n])
+                    if "SIGNED" in extra:
+                        self.assertTrue(mentions(r))
+
+    def test_the_cap_on_compared_words_is_for_the_whole_request(self):
+        close = iter("".join(p) for p in permutations("SIGNATUREX", 9))
+        words = [" ".join(islice(close, 2_000)) for _ in range(150)]
+        lc, docs = presentation("INVOICE TO BE SIGNED")
+        files = [*docs.items(), *(("a", f"INVOICE {w}") for w in words[2:])]
+        with mock.patch("lc_checker.signature_words.within", side_effect=within) as compare:
+            r = check(lc, files, use_llm=False, amendments=[f":20:LC-SAMPLE-260914\n:26E:1\n:47B:/ADD/+{words[0]}\nBENEFICIARY RESPONSE: PENDING\n"])
+        self.assertLessEqual(len({c.args[0] for c in compare.call_args_list}), CLOSE_MAX)
+        self.assertTrue(mentions(r))
+        self.assertNotEqual(r["amendments"]["if_pending_accepted"]["verdict"], "COMPLIANT")
+
+    def test_over_the_cap_a_person_looks(self):
+        """No word here is on the list, but nobody compared them."""
+        far = [w for w in map("".join, islice(permutations("SIGNATURE"), 0, 360_000, 40)) if not signature_mentions([w])]
+        self.assertGreater(len(far), CLOSE_MAX)
+        few, many = far[:CLOSE_MAX - 100], far  # the credit has a few close words of its own
+        for before in ("", "CON "):
+            for words, verdict in ((few, "COMPLIANT"), (many, "REVIEW")):
+                with self.subTest(words=len(words), before=before):
+                    self.assertEqual(report(*presentation(" X ".join(before + w for w in words)))["verdict"], verdict)
 
 
 class CoverNote(unittest.TestCase):

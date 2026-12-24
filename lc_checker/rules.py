@@ -54,11 +54,14 @@ def name(kind):
     return DOC_NAMES.get(kind, kind or "unknown")
 
 
-def doc_label(d, docs):
+def label_among(d, same_kind):
+    """The kind of a document, with its file name when there are more of that kind."""
     base = name(d.get("kind"))
-    if sum(x.get("kind") == d.get("kind") for x in docs) > 1 and d.get("name"):
-        return f"{base} ({d['name']})"
-    return base
+    return f"{base} ({d['name']})" if same_kind > 1 and d.get("name") else base
+
+
+def doc_label(d, docs):
+    return label_among(d, sum(x.get("kind") == d.get("kind") for x in docs))
 
 
 def shipment_dates(docs):
@@ -78,26 +81,40 @@ DOCUMENTS_IN_GENERAL = re.compile(r"\bDOCUMENTS\b|\b(?:EACH|EVERY|ANY|NO) DOCUME
 CLAUSES_SHOWN, LINES_SHOWN = 20, 3
 
 
-def lines_about_signatures(d, label):
-    """What the text of a document has on signatures, as a fact about the text and never about the document."""
-    if scanned(d):
-        return f"The {label} is a scan with no text to search."
-    found = signature_mentions([" ".join(line.split()) for line in (d.get("raw") or "").splitlines()])
-    if not found:
-        return f"No line in the text of the {label} has a signature word."
-    more = f" and {len(found) - LINES_SHOWN} more" if len(found) > LINES_SHOWN else ""
-    return f"Lines with a signature word in the text of the {label}: " + ", ".join(f"\"{excerpt(line, place, 110)}\"" for _, line, place in found[:LINES_SHOWN]) + more + "."
+def lines_about_signatures(docs, compared):
+    """What the text of these documents, all of one kind, has on signatures, as a fact about the text and never about the document."""
+    lines, owner = [], []
+    for i, d in enumerate(docs):
+        if not scanned(d):
+            for line in (d.get("raw") or "").splitlines():
+                lines.append(" ".join(line.split()))
+                owner.append(i)
+    found: dict[int, list[str]] = {}
+    for i, line, place in signature_mentions(lines, compared):
+        found.setdefault(owner[i], []).append(f"\"{excerpt(line, place, 110)}\"")
+    out = []
+    for i, d in enumerate(docs):
+        what, on_it = label_among(d, len(docs)), found.get(i, [])
+        what = what[0].lower() + what[1:]
+        if scanned(d):
+            out.append(f"The {what} is a scan with no text to search.")
+        elif not on_it:
+            out.append(f"No line in the text of the {what} has a signature word.")
+        else:
+            more = f" and {len(on_it) - LINES_SHOWN} more" if len(on_it) > LINES_SHOWN else ""
+            out.append(f"Lines with a signature word in the text of the {what}: {', '.join(on_it[:LINES_SHOWN])}{more}.")
+    return " ".join(out)
 
 
 def signatures(lc, docs):
     """One review per clause of 46A or 47A with a signature word. A person judges what it asks for and what the originals show."""
     out = []
     clauses = list(dict.fromkeys(lc["clauses"] + lc.get("unread", [])))
-    asked = [(clauses[i][0], text, place) for i, text, place in signature_mentions([text.rstrip(" .") for _, text in clauses])]
+    compared = lc.get("compared", {})
+    asked = [(clauses[i][0], text, place) for i, text, place in signature_mentions([text.rstrip(" .") for _, text in clauses], compared)]
     if not asked:
         return []
-    on_document = {kind: " ".join(lines_about_signatures(d, doc_label(d, docs)[0].lower() + doc_label(d, docs)[1:]) for d in presented)
-                   for kind, presented in by_kind(docs).items()}
+    have, on_document = by_kind(docs), {}
     for field, text, place in asked[:CLAUSES_SHOWN]:
         named = kinds_named(text)
         if not named or DOCUMENTS_IN_GENERAL.search(text.upper()):
@@ -106,7 +123,10 @@ def signatures(lc, docs):
             # A 46A item calls for one document, the first it names. The others are details to show on it.
             look, also = (named[:1], named[1:]) if field == "46A" else (named, [])
             document = ", ".join(map(name, look))
-            where = " ".join(on_document.get(kind) or f"The presentation has no {name(kind).lower()}." for kind in look)
+            for kind in look:
+                if kind not in on_document:
+                    on_document[kind] = lines_about_signatures(have[kind], compared) if kind in have else f"The presentation has no {name(kind).lower()}."
+            where = " ".join(on_document[kind] for kind in look)
             if also:
                 where += f" The clause also names: {', '.join(map(name, also)).lower()}."
         out.append(Finding("signature_mention", REVIEW, document, f"{field}; UCP 600 Art. 3, 14(a)",
@@ -495,24 +515,29 @@ COVER_NOTES_EXCLUDED = re.compile(r"\b(?:NO|NOT|EXCEPT|EXCLUDING|OTHER THAN)\b[^
                                   r"|\bCOVER[- ]?NOTES?\b[^.;]{0,40}\b(?:NOT|UNACCEPTABLE|PROHIBITED|EXCLUDED)\b")
 
 
-def insurance_type(lc, d, docs):
-    """Art. 28(c): a cover note is not accepted. Only the title settles it."""
-    make = lambda severity, found, fix="": [Finding("insurance_document_type", severity, "Insurance certificate", "UCP 600 Art. 28(c); 46A", found, fix)]
-    if scanned(d):
-        return make(NOT_CHECKED, "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
-    line, is_title = cover_note(d.get("raw") or "")
-    if not line:
-        return []
-    label = doc_label(d, docs)
-    if not is_title:
-        return make(REVIEW, f"{label}: \"{line[:200]}\" mentions a cover note, outside a title that settles what the document is.",
-                    "Check the original. Art. 28(c) does not accept cover notes.")
+def insurance_type(lc, certs):
+    """Art. 28(c): a cover note is not accepted. Only the title settles it. certs are all the insurance documents."""
+    out = []
+
+    def add(severity, found, fix=""):
+        out.append(Finding("insurance_document_type", severity, "Insurance certificate", "UCP 600 Art. 28(c); 46A", found, fix))
     credit = [text.upper() for _, text in lc["clauses"] if COVER_NOTE.search(text.upper())]
-    if credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit):
-        return make(REVIEW, f"{label}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes, but this credit mentions them.",
-                    "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
-    return make(DISCREPANCY, f"{label}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes.",
+    may_accept = credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit)
+    for d in certs:
+        line, is_title = (None, False) if scanned(d) else cover_note(d.get("raw") or "")
+        what = label_among(d, len(certs))
+        if scanned(d):
+            add(NOT_CHECKED, "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
+        elif line and not is_title:
+            add(REVIEW, f"{what}: \"{line[:200]}\" mentions a cover note, outside a title that settles what the document is.",
+                "Check the original. Art. 28(c) does not accept cover notes.")
+        elif line and may_accept:
+            add(REVIEW, f"{what}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes, but this credit mentions them.",
+                "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
+        elif line:
+            add(DISCREPANCY, f"{what}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes.",
                 "Ask the insurer to issue a policy, a certificate or a declaration under an open cover.")
+    return out
 
 
 def insurance(lc, docs):
@@ -559,7 +584,7 @@ def insurance(lc, docs):
         if "CLAUSES (A)" in req and "(A)" not in (ins.get("cover") or "").upper():
             out.append(Finding("insurance_cover", DISCREPANCY, "Insurance certificate", "UCP 600 Art. 28(g)-(h); 46A",
                                f"Cover \"{ins.get('cover')}\"; 46A requires Institute Cargo Clauses (A).", "Extend cover to ICC (A)."))
-    types = [f for ins in certs for f in insurance_type(lc, ins, docs)]
+    types = insurance_type(lc, certs)
     unchecked = [f for f in types if f.severity == NOT_CHECKED]
     out += [f for f in types if f.severity != NOT_CHECKED]
     return (out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]) + unchecked

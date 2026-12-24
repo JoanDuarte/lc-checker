@@ -17,7 +17,7 @@ GAP = r"[\W_]*"  # what may stand between the letters of a broken word
 SPLIT = re.compile("|".join(GAP.join(w) for w in ("SIGNED", "SIGNATURE", "SIGNATORY", "SIGNATORIES")))
 LOOKALIKES = str.maketrans("013456789|!$", "OIEASGTBGIIS")
 WORD = re.compile(r"[^\W_]+(?:[|!$][^\W_]+)*")
-SGD = re.compile(r"^\d*SGD\d*$")  # also Singapore dollars: a text rule cannot tell them apart, so a person looks
+SGD = re.compile(r"^\d*SGD(?:\d.*)?$")  # also Singapore dollars: a text rule cannot tell them apart, so a person looks
 
 
 def within(a, b, errors):
@@ -45,8 +45,9 @@ def near(word):
     return [w for w, needed, n in NEAR.get(len(word), ()) if len(needed & letters) >= len(needed) - n]
 
 
-def signature_words(words):
-    """Which of these words, in capitals, are on the list."""
+def signature_words(words, compared):
+    """(which of these words, in capitals, are on the list, was the cap hit?). compared keeps the answer for each close word
+    of one request, so that CLOSE_MAX holds for all its texts together."""
     found, close = set(), []
     for word in words:
         letters = word.translate(LOOKALIKES)
@@ -56,9 +57,11 @@ def signature_words(words):
             found.add(word)
         elif near(word) and sum(c.isalpha() for c in word) >= 3:
             close.append(word)
-    if len(close) > CLOSE_MAX:  # no credit has so many: a person looks, and nobody can keep the server counting errors
-        return found.union(close)
-    return found.union(word for word in close if any(within(word.translate(LOOKALIKES), w, ERRORS[w]) for w in near(word)))
+    new = [word for word in close if word not in compared]
+    capped = len(compared) + len(new) > CLOSE_MAX  # no presentation has so many: they all count, so a person looks
+    if not capped:
+        compared.update((word, any(within(word.translate(LOOKALIKES), w, ERRORS[w]) for w in near(word))) for word in new)
+    return found.union(word for word in close if compared.get(word, True)), capped
 
 
 def capitals(text):
@@ -84,16 +87,17 @@ def is_broken_word(text, start, end):
     return not before and not OTHER_WORDS.search(text[begin:start].translate(LOOKALIKES) + "SIGN")
 
 
-def signature_mentions(texts):
+def signature_mentions(texts, compared=None):
     """[(index, text, place)]: each text that has a signature word, and where the first one starts.
-    Also finds one broken by a space, a hyphen or a line end. All texts are read in one pass, because an attacker can send many."""
+    Also finds one broken by a space, a hyphen or a line end. All texts are read in one pass, because an attacker can send many.
+    compared is for signature_words: pass the same dict for every call of one request."""
     marks = {ord(c): None for c in set().union(*texts) if unicodedata.combining(c)}
     texts = [t.translate(marks) for t in texts] if marks else texts
     printed = capitals("\nX\n".join(texts))  # the X keeps a word from running into the next text
-    found = signature_words(set(WORD.findall(printed)))
+    found, capped = signature_words(set(WORD.findall(printed)), {} if compared is None else compared)
     places, previous = [], ""
     for m in WORD.finditer(printed) if found else ():
-        if m[0] in found and not (previous == "CON" and m[0].translate(LOOKALIKES).startswith("SIGN")):  # "CON" + line end + "SIGNED"
+        if m[0] in found and (capped or not (previous == "CON" and m[0].translate(LOOKALIKES).startswith("SIGN"))):  # "CON" + line end + "SIGNED"
             places.append(m.start())
         previous = m[0]
     places += [m.start() for m in SPLIT.finditer(printed.translate(LOOKALIKES)) if is_broken_word(printed, *m.span())]
