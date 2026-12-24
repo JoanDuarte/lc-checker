@@ -282,8 +282,9 @@ def port_misspelled(expected, actual):
             want, got = want.rsplit(" ", 1)[0], got.rsplit(" ", 1)[0]
     if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
         return False
-    runs = [{" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in map(str.split, names)]
-    return not (runs[1] - runs[0]) & PORTS
+    credit_starts, document_starts = ({" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in map(str.split, names))
+    names_another_port = (document_starts - credit_starts) & PORTS
+    return not names_another_port
 
 
 def parse_document(text, name=""):
