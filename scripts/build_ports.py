@@ -37,9 +37,10 @@ def port_names(path):
     with open(path, encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             for part in re.split(r"[;,/()]", f"{row['Main Port Name']};{row['Alternate Port Name']}"):
-                full = port_name(part)
-                short = PREFIX.sub("", full)
-                names |= {full, short, SUFFIX.sub("", full), SUFFIX.sub("", short)}
+                for full in (port_name(part), port_name(part.replace("'", ""))):
+                    short = PREFIX.sub("", full)
+                    names |= {full, short, SUFFIX.sub("", full), SUFFIX.sub("", short)}
+    names |= {re.sub(r"^ST ", "SAINT ", n) for n in names}
     return sorted(names - {""})
 
 

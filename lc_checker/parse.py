@@ -263,6 +263,11 @@ def one_edit_apart(a, b):
     return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[1::-1] and a[2:] == b[2:])
 
 
+def phrases(name):
+    words = name.split()
+    return {" ".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+
+
 def port_misspelled(expected, actual):
     """True when actual looks like expected with one typing error, and not like another port."""
     if len(expected) > PORT_FIELD_MAX:
@@ -282,8 +287,9 @@ def port_misspelled(expected, actual):
             want, got = want.rsplit(" ", 1)[0], got.rsplit(" ", 1)[0]
     if len(want) < 5 or re.findall(r"\d+", want) != re.findall(r"\d+", got) or not one_edit_apart(want, got):
         return False
-    credit_starts, document_starts = ({" ".join(words[:n]) for n in range(1, len(words) + 1)} for words in map(str.split, names))
-    names_another_port = (document_starts - credit_starts) & PORTS
+    if any(len(a) == len(b) == 1 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A, Terminal B
+        return False
+    names_another_port = (phrases(names[1]) - phrases(names[0])) & PORTS
     return not names_another_port
 
 
