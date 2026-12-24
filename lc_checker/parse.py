@@ -22,15 +22,22 @@ def parse_swift_date(s):
         raise ValueError(f"bad SWIFT date {s!r}: expected a real date as YYMMDD") from None
 
 
-def parse_swift_amount(s):
-    """'USD300000,00' -> ('USD', 300000.0). SWIFT uses a comma as decimal mark."""
-    m = re.match(r"\s*([A-Z]{3})\s*([\d.,]+)", s)
-    if not m:
-        raise ValueError(f"bad 32B amount: {s!r}")
-    amount = float(m.group(2).replace(",", "."))
-    if not math.isfinite(amount):
-        raise ValueError(f"bad 32B amount: {s[:40]!r}...")
-    return m.group(1), amount
+THREE_DECIMALS = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}  # ISO 4217 minor unit 3
+SWIFT_AMOUNT = re.compile(r"\s*([A-Z]{3})\s*(\d+)(?:[.,](\d{0,3}))?[^\S\n]*(?:\n(?![\d.,]|(?i:HUNDRED|THOUSAND|MILLION|BILLION))|$)")
+
+
+def parse_swift_amount(s, tag="32B"):
+    """'USD300000,00' -> ('USD', 300000.0). SWIFT uses a comma as decimal mark and has no thousands separator."""
+    m = SWIFT_AMOUNT.match(s)
+    if m:
+        ccy, whole, decimals = m[1], m[2], m[3] or ""
+        amount = float(f"{whole}.{decimals or 0}")
+        # KWD300,000 is 300 in SWIFT and 300,000 to someone who types a thousands comma.
+        unclear = len(decimals) == 3 and (ccy not in THREE_DECIMALS or re.fullmatch(r"[1-9]\d{0,2}", whole))
+        if not unclear and math.isfinite(amount):
+            return ccy, amount
+    raise ValueError(f"bad {tag} amount {s[:40]!r}: expected a three-letter currency code, then digits with "
+                     "no thousands separators and a comma as decimal mark, e.g. USD300000,00")
 
 
 def tag_blocks(text):

@@ -94,7 +94,7 @@ def apply_one(tags, a):
             if "32B" not in tags:
                 raise ValueError("not a readable MT700: missing field(s) 32B")
             ccy, old = parse_swift_amount(tags["32B"])
-            dccy, delta = parse_swift_amount(t[inc])
+            dccy, delta = parse_swift_amount(t[inc], inc)
             if dccy != ccy:
                 msg = f"{inc} currency {dccy} does not match credit currency {ccy}; amount not changed."
                 changes.append(msg)
