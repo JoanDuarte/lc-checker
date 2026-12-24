@@ -10,6 +10,7 @@ from datetime import date
 from .ports import PORTS
 
 PORT_FIELD_MAX = 65  # SWIFT format of 44E and 44F: 65x
+LISTED_PORTS = frozenset(p.replace(" ", "") for p in PORTS)
 
 
 def parse_swift_date(s):
@@ -264,14 +265,16 @@ def one_edit_apart(a, b):
 
 
 def phrases(name):
+    """Every run of whole words, without the spaces: 'GUANG ZHOU' -> GUANG, ZHOU, GUANGZHOU."""
     words = name.split()
-    return {" ".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+    return {"".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
 
 
 def port_misspelled(expected, actual):
     """True when actual looks like expected with one typing error, and not like another port."""
     if len(expected) > PORT_FIELD_MAX:
         return False
+    expected, actual = expected.replace("/", " "), actual.replace("/", " ")
     names = [port_name(expected), port_name(actual)]
     places = [norm(s.partition(",")[2]) for s in (expected, actual)]
     if all(places):
@@ -289,7 +292,7 @@ def port_misspelled(expected, actual):
         return False
     if any(len(a) == len(b) == 1 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A, Terminal B
         return False
-    names_another_port = (phrases(names[1]) - phrases(names[0])) & PORTS
+    names_another_port = (phrases(names[1]) - phrases(names[0])) & LISTED_PORTS
     return not names_another_port
 
 
