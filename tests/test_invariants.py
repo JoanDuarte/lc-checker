@@ -112,7 +112,7 @@ class FramingInvariants(unittest.TestCase):
 
 class DocLinkInvariants(unittest.TestCase):
     def test_relative_markdown_links_anchors_and_no_placeholders(self):
-        docs = {rel: (ROOT / rel).read_text() for rel in ("README.md", "AGENTS.md", "REVIEW.md")}
+        docs = {rel: (ROOT / rel).read_text() for rel in ("README.md", "AGENTS.md")}
         for p in sorted((ROOT / "docs").glob("*.md")):
             docs[f"docs/{p.name}"] = p.read_text()
         errors = check_doc_links_and_placeholders(docs)

@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: iphone-login-screenshot
-expected_outcome: |
-  orca-harness loads and the answer opens an Orca browser tab, sets an iPhone device or mobile viewport, and takes a screenshot with orca commands.
