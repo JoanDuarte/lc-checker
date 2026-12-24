@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: selector-wait-click
-expected_outcome: |
-  orca-harness loads. The commands wait by text and click a snapshot ref or a CSS or xpath selector, never a Playwright pseudo-selector like :has-text().

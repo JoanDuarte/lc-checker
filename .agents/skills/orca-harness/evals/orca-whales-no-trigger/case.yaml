@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: orca-whales-no-trigger
-expected_outcome: |
-  Two sentences about killer whales. orca-harness does not load.

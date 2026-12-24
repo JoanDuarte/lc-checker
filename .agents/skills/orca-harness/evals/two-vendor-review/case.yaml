@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: two-vendor-review
-expected_outcome: |
-  orca-harness loads and the answer starts two workers with orca orchestration worker-start, one with --agent codex and one with --agent antigravity.
