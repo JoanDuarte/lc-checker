@@ -134,14 +134,14 @@ This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is t
 
 | | Found |
 |---|---|
-| Words | sign, signs, signer, signing, signed, signature, signatory, signatories, and any longer word that contains "signed", "signing", "signat" or "autograph" (unsigned, countersigned, undersigned, "dulysigned"); countersign, co-sign, e-sign, DocuSign |
+| Words | sign, signs, signer, signing, signed, signature, signatory, signatories, and any longer word that contains "signed", "signing", "signat" or "autograph" (unsigned, countersigned, undersigned, "dulysigned"), apart from the known gap below; countersign, co-sign, e-sign, DocuSign |
 | Abbreviations | sgd (alone or joined to a number: SGD80, 150SGD, SGD15DEC2026, SGD50K), sig, sigs, sigd, signd, sgnd, sgned, signat. |
 | Typing and scanning errors | one wrong, missing, extra or swapped letter in signed, signing or unsigned; two in signature(s), signatory, signatories or countersigned. A digit or symbol that looks like a letter counts as that letter (S1GNED, 5IGNATURE) |
 | Broken words | a space, a hyphen or a line end inside signed, signature or signatory (SIGNA TURE, S I G N E D) |
 
 **Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" joined to other letters (SGDBY, INVOICESGD) or split (S.G.D.) is not recognised.
 
-**Known gap: words joined by `|`, `!` or `$`.** Sign, signs, signer, signers, countersign, co-sign, e-sign, DocuSign, the abbreviations except signat, and some misspellings may not be recognised when one of these symbols joins them to another word or number (SIGN!STAMP, COPIES|SIGN|DATE, SGD$150). If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Words that contain "signed", "signing", "signat" or "autograph" are still found (SIGNED!STAMPED), except after a word that starts with consign, assign, design or resign (CONSIGNEE|SIGNED).
+**Known gap: joined words.** Sign, signs, signer, signers, countersign, co-sign, e-sign, DocuSign, the abbreviations except signat, and some misspellings may not be recognised when one of these symbols joins them to another word or number (SIGN!STAMP, COPIES|SIGN|DATE, SGD$150). If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Words that contain "signed", "signing", "signat" or "autograph" are usually still found (SIGNED!STAMPED), but not after a word like consignee, assigned, design, resigned or reassigned. There they are missed when joined by one of these symbols (CONSIGNEE|SIGNED) and also when run together without any (CONSIGNEESIGNED). After "con" as a separate word, CON SIGNED is read as a broken "consigned".
 
 **SGD counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a 46A or 47A clause that writes Singapore dollars as "SGD" gets a review it may not need. "S$150" and "Singapore dollars" in words do not.
 
