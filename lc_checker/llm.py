@@ -10,7 +10,7 @@ import os
 import re
 import unicodedata
 
-from .parse import FIELD_LABELS, doc_kind, normalize_fields
+from .parse import FIELD_LABELS, NUMBER_FIELDS, doc_kind, normalize_fields
 from .rules import Finding, REVIEW, doc_label, name
 
 MODEL = os.environ.get("AI_GATEWAY_MODEL", "anthropic/claude-sonnet-5.5")  # an id from https://ai-gateway.vercel.sh/v1/models
@@ -142,7 +142,7 @@ def verify(value, quote, layer):
     return "verified"
 
 
-def extract(text=None, pdf_bytes=None):
+def extract(text=None, pdf_bytes=None, currency=""):
     """Document text or PDF bytes -> field dict shaped like parse.parse_document, plus per-field provenance."""
     parts = [("application/pdf", pdf_bytes)] if pdf_bytes else []
     if text:
@@ -159,7 +159,8 @@ def extract(text=None, pdf_bytes=None):
         doc[f] = value
         provenance[f] = {"value": value, "quote": cell.get("quote"), "page": cell.get("page"),
                          "status": verify(value, cell.get("quote"), layer)}
-    doc = normalize_fields(doc)
+    doc = normalize_fields(doc, currency)
+    currency = f"{currency} {doc.get('currency') or ''} {doc.get('insured_currency') or ''}"
     if squash(layer):
         kv = _label_lines(layer)
         for f, labels in FIELD_LABELS.items():
@@ -168,7 +169,7 @@ def extract(text=None, pdf_bytes=None):
             raw_vals = next((kv[label] for label in labels if label in kv), ())
             if not raw_vals:
                 continue
-            parsed_vals = [normalize_fields({f: v})[f] for v in raw_vals]
+            parsed_vals = [normalize_fields({f: v}, currency)[f] for v in raw_vals]
             if any(not _same_field(doc.get(f), pv) for pv in parsed_vals):
                 if provenance[f]["status"] == "verified":
                     provenance[f]["status"] = "conflicts with text layer"
@@ -178,6 +179,9 @@ def extract(text=None, pdf_bytes=None):
                         unique.append((rv, pv))
                 if len(unique) == 1:
                     doc[f] = unique[0][1]
+                    doc.get("bad_numbers", {}).pop(f, None)
+                    if doc[f] is None and f in NUMBER_FIELDS:
+                        doc.setdefault("bad_numbers", {})[f] = unique[0][0]
                     provenance[f]["text_layer_value"] = unique[0][0]
                 else:
                     provenance[f]["text_layer_values"] = [rv for rv, _ in unique]

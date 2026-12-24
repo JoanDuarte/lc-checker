@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number, port_matches
+from .parse import mt700_tags, parse_mt700, split_items, parse_date, parse_number, parse_quantity, port_matches
 
 AMEND, NEGOTIATE, NOTE = "amend", "negotiate", "note"
 DISCLAIMER = ("Review criteria, not legal or banking advice: the bank's examiner and your own counsel decide. "
@@ -297,8 +297,8 @@ def tolerance_mismatch(lc, t):
     if q is None or q <= plus + 1e-9:
         return []
     return [Risk("C1 tolerance-mismatch", NEGOTIATE, "45A / 39A", "Quantity tolerance wider than amount tolerance",
-                 f"45A allows {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{q:.0%}; 39A allows the amount +{plus:.0%}.",
-                 f"Loading the top of the quantity range ({q:.0%} over) leaves the excess unpaid under the credit (UCP 600 Art. 30).",
+                 f"45A allows {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{q * 100:g}%; 39A allows the amount +{plus:.0%}.",
+                 f"Loading the top of the quantity range ({q * 100:g}% over) leaves the excess unpaid under the credit (UCP 600 Art. 30).",
                  f"39A: {round(q * 100)}/{round(q * 100)}.")]
 
 
@@ -381,9 +381,9 @@ def not_irrevocable_or_ucp(lc, t):
 
 def discrepancy_fee(t):
     for item in (flat(i) for i in split_items(t.get("47A", ""))):
-        m = re.search(r"DISCREPANCY FEE OF ([A-Z]{3})\s*([\d,.]+)", item)
+        m = re.search(r"DISCREPANCY FEE OF (([A-Z]{3})[\s.,]*\d[^A-Z]*[A-Z]*)", item)
         if m:
-            return m.group(1), parse_number(m.group(2))
+            return m.group(2), parse_number(m.group(1), "47A discrepancy fee", money=True)
     return None
 
 
@@ -423,18 +423,17 @@ def parse_contract(text):
         if k in kv:
             c[k.replace(" ", "_")] = kv[k]
     if "quantity" in kv:
-        m = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", kv["quantity"].upper())
-        q = parse_number(m.group(1)) if m else None
-        if m and q is not None:
-            c["quantity"], c["quantity_unit"], c["quantity_tol"] = q, m.group(2), float(m.group(3)) / 100
+        quantity = parse_quantity(kv["quantity"], "contract quantity")
+        if quantity:
+            c["quantity"], c["quantity_unit"], c["quantity_tol"] = quantity
     if "laycan" in kv:
         dates = re.findall(r"\d{4}-\d{2}-\d{2}", kv["laycan"])
         if len(dates) == 2:
             c["laycan"] = (parse_date(dates[0]), parse_date(dates[1]))
     if "provisional price" in kv:
-        c["price"] = parse_number(kv["provisional price"])
+        c["price"] = parse_number(kv["provisional price"], "contract provisional price", money=True)
     if "provisional payment" in kv:
-        pct = parse_number(kv["provisional payment"])
+        pct = parse_number(kv["provisional payment"], "contract provisional payment")
         if pct is not None:
             c["provisional_pct"] = pct / 100
     return c
@@ -457,7 +456,7 @@ def against_contract(lc, c):
                             f"{field}: {c[k].upper()}."))
     if c.get("quantity") and lc["quantity"] and (abs(c["quantity"] - lc["quantity"]) > 1e-6 or c["quantity_tol"] != lc["quantity_tol"]):
         out.append(Risk("D3 contract-quantity", AMEND, "45A", "Quantity or tolerance differs from the contract",
-                        f"Credit: {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{lc['quantity_tol']:.0%}; contract: {c['raw']['quantity']}.",
+                        f"Credit: {lc['quantity']:,.0f} {lc['quantity_unit']} +/-{lc['quantity_tol'] * 100:g}%; contract: {c['raw']['quantity']}.",
                         "Loading what the contract allows can fall outside the credit (UCP 600 Art. 30).",
                         f"45A: QUANTITY {c['raw']['quantity'].upper()}."))
     if c.get("price") and c.get("quantity"):

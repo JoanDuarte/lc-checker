@@ -1,12 +1,12 @@
 """lc-checker: review shipping documents against a letter of credit before the bank does."""
 from . import llm
 from .parse import parse_mt700, parse_document
-from .rules import run_rules, DISCREPANCY, REVIEW, NOT_CHECKED, OK
+from .rules import run_rules, unreadable_numbers, DISCREPANCY, REVIEW, NOT_CHECKED, OK
 
 ORDER = {DISCREPANCY: 0, REVIEW: 1, NOT_CHECKED: 2, OK: 3}
 
 
-def read_documents(files, use_llm):
+def read_documents(files, use_llm, currency=""):
     """files: list of (filename, str | bytes) -> (parsed docs, notes)."""
     docs, notes = [], []
     for fname, content in files:
@@ -14,14 +14,14 @@ def read_documents(files, use_llm):
             if not fname.lower().endswith(".pdf"):
                 content = content.decode("utf-8", "replace")
             elif use_llm:
-                docs.append({**llm.extract(pdf_bytes=content), "name": fname})
+                docs.append({**llm.extract(pdf_bytes=content, currency=currency), "name": fname})
                 continue
             else:
                 notes.append(f"{fname}: PDF skipped. Set AI_GATEWAY_API_KEY to extract fields from PDFs, or supply text.")
                 continue
-        doc = parse_document(content, fname)
+        doc = parse_document(content, fname, currency)
         if not doc["kind"] and use_llm:
-            doc = {**llm.extract(text=content), "name": fname}
+            doc = {**llm.extract(text=content, currency=currency), "name": fname}
         if not doc["kind"]:
             notes.append(f"{fname}: could not tell what document this is; ignored.")
             continue
@@ -30,7 +30,7 @@ def read_documents(files, use_llm):
 
 
 def findings_for(lc, docs, use_llm, typed_by_ai=False):
-    findings = llm.check_ai_read(docs, typed_by_ai) + run_rules(lc, docs)
+    findings = llm.check_ai_read(docs, typed_by_ai) + unreadable_numbers(docs) + run_rules(lc, docs)
     if use_llm:
         findings += llm.check_provenance(docs)
         findings += llm.compare_descriptions(lc, docs)
@@ -61,7 +61,7 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None, typed_by_ai
     lc = parse_mt700(lc_text)
     lc["unread"] = amend["unread"][0] if amend else []
     lc["compared"] = {}  # words the signature rule has compared: one cap for the whole request
-    docs, notes = read_documents(files, use_llm)
+    docs, notes = read_documents(files, use_llm, lc["currency"])
     findings = findings_for(lc, docs, use_llm, typed_by_ai)
     if not use_llm:
         notes.append("Rules-only mode: goods descriptions on non-invoice documents (UCP 600 Art. 14(e)) were not compared. Set AI_GATEWAY_API_KEY to enable.")

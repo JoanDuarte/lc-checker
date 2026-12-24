@@ -158,8 +158,7 @@ def parse_mt700(text):
     presentation_days = int(period.group(1)) if period else 21  # UCP 14(c) default
     if presentation_days > 999:  # SWIFT 48 is 3n
         raise ValueError(f"bad 48 presentation period {t['48'][:40]!r}: expected at most 999 days")
-    qty = re.search(r"([\d.,]+)\s*(WMT|DMT|MT)\b.*?(\d+)\s*(?:PCT|%)", goods.upper().replace("\n", " "))
-    qty_val = parse_number(qty.group(1)) if qty else None
+    qty = parse_quantity(goods, "45A quantity")
     return {
         "lc_number": t.get("20", "").strip(),
         "issue_date": parse_swift_date(t["31C"]) if "31C" in t else None,
@@ -179,9 +178,9 @@ def parse_mt700(text):
         "goods": goods,
         "goods_core": goods_lines[0].lstrip("+").strip() if goods_lines else "",
         "incoterm": next((w for w in ("CIF", "CIP", "FOB", "CFR", "FCA") if re.search(rf"\b{w}\b", goods.upper())), None),
-        "quantity": qty_val,
-        "quantity_unit": qty.group(2) if qty_val is not None and qty else None,
-        "quantity_tol": float(qty.group(3)) / 100 if qty_val is not None and qty else None,
+        "quantity": qty[0] if qty else None,
+        "quantity_unit": qty[1] if qty else None,
+        "quantity_tol": qty[2] if qty else None,
         "required_docs": required,
         "conditions": split_items(t.get("47A", "")),
         "clauses": clauses(text),
@@ -227,6 +226,7 @@ FIELD_LABELS = {
 
 NUMBER_FIELDS = ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross_weight_kg", "insured_amount",
                  "originals", "packages", "moisture", "price")
+MONEY_FIELDS = ("gross_value", "amount", "insured_amount", "price")
 DATE_FIELDS = ("date", "on_board_date", "presentation_date")
 
 COVER_NOTE = re.compile(r"\bCOVER[- ]?NOTES?\b")
@@ -267,12 +267,115 @@ def cover_note(text):
     return next((line for line in lines if COVER_NOTE.search(line.upper())), None), False
 
 
-def parse_number(s):
-    if s is None:
+DINARS = re.compile(rf"(?<![A-Z])(?:{'|'.join(sorted(THREE_DECIMALS))}|KD|BD|DINARS?|RIALS? OMANI|OMANI RIALS?)(?![A-Z])")
+SCALE = r"(?:(?:HUNDRED|THOUSAND|MILLIONS?|BILLIONS?|MILLON(?:ES)?|LAKHS?|LACS?|CRORES?|MIO|MLN|MIL|MM|MN|BN)(?![\w/])|[KMB](?![\w/]|\.\w|\.?\s*T(?:ON|ONS|ONNES?)?\b))"
+ONE_GROUP = re.compile(r"[1-9]\d{0,2}[.,]\d{3}")  # 300,000 or 300.000: thousands to one writer, three decimals to another
+MARKS = str.maketrans("\uff0c\uff0e\u2019\u00a0\u2007\u2009\u202f", ",.'    ")
+# Every digit from the first to the last that only spaces and separators join, so no digit is dropped unseen.
+# A line break ends it, unless a separator stands beside the break.
+RUN = re.compile(r"(?:\.(?=\d)|(?<!\S),(?=\d)|(?<!\S)\.\s+)?\d(?:(?:[^\S\n]|[.,'])*\d|\s*[.,']\s*\d)*")
+# Each way to write a number that has one reading, with its decimal mark.
+NOTATIONS = [(re.compile(r"\d+(?:\.\d+)?|\.\d+"), "."),  # 300000.00
+             (re.compile(r"[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d+)?"), "."),  # 300,000.00 and 3,00,000.00
+             (re.compile(r"[1-9]\d{0,2}(?:'\d{3})+(?:\.\d+)?|[1-9]\d{0,2}(?: \d{3})+(?:\.\d+)?"), "."),  # 300'000.00 and 300 000.00
+             (re.compile(r"\d+,\d{1,2}|0,\d+|[1-9]\d{0,2}(?: \d{3})+,\d+"), ","),  # 300000,00 and 300 000,00
+             (re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+,\d+|[1-9]\d{0,2}(?:\.\d{3}){2,}"), ",")]  # 300.000,00 and 1.300.000
+SPACED_MARK = re.compile(r"(?<!\s)\s+[.,']\s*|[.,']\s+")
+WITH_CENTS = re.compile(r"(?:\.|[. ]\d{3},|\d{4},)\d{1,2}$")  # nothing can follow the decimals, so the next digits are another number
+# After 281,830. 68 these show that 68 is the decimals and not the start of something else, as in 300,000. 90 days.
+NUMBER_ENDS = re.compile(r"\s*(?:[.,]\s*)?(?:$|;|/\s*[A-Z]|\(\s*=?\s*\d+\s*(?:%|PCT)|(?:PER|WMT|DMT|KGS?|M[./]?\s?T|TONS?|TONNES?|USD|EUR|GBP|CHF|CNY)\b)", re.I)
+# What follows a number that is not all of the amount: a scale, or more digits after an odd separator.
+CUT_SHORT = re.compile(rf"\s*{SCALE}|[^\w\s/()%+:;-]\d|[_\u00bc-\u00be]", re.I)
+
+
+def notation(digits):
+    """The decimal mark of a number written in a way that has one reading, else None."""
+    return next((mark for pattern, mark in NOTATIONS if pattern.fullmatch(digits)), None)
+
+
+def joined(run):
+    """'281 , 830.68' -> '281,830.68'."""
+    return re.sub(r"\s*([.,'])\s*", r"\1", " ".join(run.split()))
+
+
+def one_reading(run, ends=False):
+    """The digits of the first number in a run, or None if they can be read in more than one way.
+    A separator with a space beside it may join two halves or part two numbers. ends: the text after the run settles it."""
+    digits = joined(run)
+    if notation(digits):
+        spaced = SPACED_MARK.search(run)
+        return digits if not spaced or (ends and not re.search(r"\d,\s", run)) else None
+    first = SPACED_MARK.split(run)[0]  # 344,459.72, 110%
+    return first if notation(first) and WITH_CENTS.search(first) else None
+
+
+def to_float(digits, what, quoted):
+    mark = digits and notation(digits)
+    x = float(re.sub(rf"[^\d{mark}]", "", digits).replace(",", ".")) if mark else math.inf
+    if not math.isfinite(x):
+        raise ValueError(f"bad {what} {quoted.strip()[:80]!r}: expected digits with one clear reading, e.g. 300,000.00")
+    return x
+
+
+def after_a_word(text, run):
+    """True for the .50 of USD.50: the dot may end an abbreviation."""
+    return run[0].startswith(".") and re.search(r"[^\W\d_]$|[$\u20ac\u00a3]$", text[max(0, run.start() - 1):run.start()])
+
+
+def parse_number(s, what="number", money=False, currency=""):
+    """The first number in a text, None if there is none, ValueError if it has no single reading.
+    300,000 is thousands and 124.650 is decimals, as English documents write them. Money in 300.000 form is refused,
+    and so is 300,000 in a currency with three decimals."""
+    text = (s or "").translate(MARKS)
+    run = RUN.search(text)
+    if not run:
         return None
-    m = re.search(r"-?[\d,]*\.?\d+", s.replace(" ", ""))
-    x = float(m.group(0).replace(",", "")) if m else None
-    return x if x is None or math.isfinite(x) else None
+    digits = one_reading(run[0], NUMBER_ENDS.match(text, run.end()))
+    if digits and money and ONE_GROUP.fullmatch(digits) and ("." in digits or DINARS.search(f"{currency} {text}".upper())):
+        digits = None
+    if after_a_word(text, run) or CUT_SHORT.match(text, run.end()):
+        digits = None
+    x = to_float(digits, what, s)
+    return -x if text[:run.start()].endswith("-") else x
+
+
+UNIT = re.compile(r"[\s.,']*(WMT|DMT|MT)\b")
+PERCENT = re.compile(r"PCT|%|PER ?CENT")
+PLUS_MINUS = re.compile(r"\+\s*(?:/\s*)?-|\u00b1")
+
+
+def parse_tolerance(text, start, what):
+    """'+/- 10 PCT AT SELLER'S OPTION' -> 0.1, from the first percentage after start; None if there is none."""
+    percent = PERCENT.search(text, start)
+    if not percent:
+        return None
+    before = re.sub(r"\([A-Z\s-]*\)$", "", text[:percent.start()].rstrip()).rstrip(" \t\n).,")  # 10 (TEN) PCT and TEN (10) PCT
+    run = next((r for r in RUN.finditer(before, start) if r.end() == len(before)), None)
+    sign = PLUS_MINUS.search(before, start)
+    quoted = text[sign.start() if sign else max(start, percent.start() - 20):percent.end()]
+    if not run or after_a_word(before, run) or (sign and re.search(r"\d", before[sign.end():run.start()])):  # +/- 5 MT, PB 60 PCT
+        raise ValueError(f"bad {what} tolerance {quoted.strip()[:80]!r}: expected a percentage, e.g. +/- 10 PCT")
+    return to_float(one_reading(run[0]), f"{what} tolerance", quoted) / 100
+
+
+def parse_quantity(text, what):
+    """'10,000 WMT +/- 10 PCT' -> (10000.0, 'WMT', 0.1); None if the text has no quantity with a tolerance."""
+    text = text.upper().translate(MARKS)
+    run, unit = next(((r, u) for r in RUN.finditer(text) if (u := UNIT.match(text, r.end()))), (None, None))
+    tolerance = parse_tolerance(text, unit.end(), what) if unit else None
+    if not run or not unit or tolerance is None:
+        return None
+    digits = one_reading(run[0])
+    words = text[:run.start()].rpartition("\n")[2].strip()
+    if words and not words.endswith((":", "+")):  # the run may start with a number that belongs to those words
+        if notation(joined(run[0])):
+            digits = None if re.search(r"\s", run[0]) else digits  # LOT 2 125 WMT: 125 or 2,125
+        else:
+            two_numbers = re.fullmatch(r"\S+[.,]\s+(\S+)", run[0])  # HS CODE 2607, 125 WMT
+            digits = two_numbers[1] if two_numbers else digits
+    if after_a_word(text, run) or re.match(r"0\d", digits or ""):
+        digits = None
+    return to_float(digits, what, run[0]), unit[1], tolerance
 
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -351,7 +454,7 @@ def port_misspelled(expected, actual):
     return not any((phrases(names[1], joiner) - phrases(names[0], joiner)) & listed for joiner, listed in LISTED_PORTS.items())
 
 
-def parse_document(text, name=""):
+def parse_document(text, name="", currency=""):
     """Plain text -> {kind, fields..., raw}. Labels are matched case-insensitively."""
     kv = {}
     for line in text.splitlines():
@@ -365,14 +468,20 @@ def parse_document(text, name=""):
                 doc[field], quote = kv[label]
                 doc["provenance"][field] = {"value": doc[field], "quote": quote, "page": None, "status": "parsed"}
                 break
-    return normalize_fields(doc)
+    return normalize_fields(doc, currency)
 
 
-def normalize_fields(doc):
-    """Turn raw string values into numbers, dates and sets (shared by the text parser and the LLM extractor)."""
+def normalize_fields(doc, currency=""):
+    """Turn raw string values into numbers, dates and sets (shared by the text parser and the LLM extractor).
+    currency is the credit's: it matters when the document names none."""
+    currency = f"{currency} {doc.get('currency') or ''} {doc.get('insured_currency') or ''}"
     for f in NUMBER_FIELDS:
         if isinstance(doc.get(f), str):
-            doc[f] = parse_number(doc[f])
+            try:
+                doc[f] = parse_number(doc[f], money=f in MONEY_FIELDS, currency=currency)
+            except ValueError:
+                doc.setdefault("bad_numbers", {})[f] = doc[f]
+                doc[f] = None
     for f in DATE_FIELDS:
         if isinstance(doc.get(f), str):
             try:
