@@ -8,14 +8,14 @@ Evaluation, security, setup, architecture, and observability behind the [README]
 
 | | rules only |
 |---|---|
-| Cases exactly right | **71 of 73** (70 of 70 without the hard cases) |
-| Precision / recall | 100.0% / 96.8% |
+| Cases exactly right | **72 of 73** (70 of 70 without the hard cases) |
+| Precision / recall | 100.0% / 98.4% |
 | Traps with no false alarm | 12 of 12 |
 | First run, before fixes | 68 of 70 (two real bugs fixed) |
 
-It lets an insurance cover note and an unsigned invoice through. A misspelt port ("Shangai") goes to review, because ISBP 821 A23 does not treat a typing error that leaves the meaning unchanged as a discrepancy. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
+It lets an insurance cover note through. A misspelt port ("Shangai") goes to review, because ISBP 821 A23 does not treat a typing error that leaves the meaning unchanged as a discrepancy. The cases are synthetic and written by the rules' author, so these numbers measure coverage and catch regressions, not accuracy on real presentations.
 
-CI holds a floor under all cases, hard ones included: precision 61/61 and recall 61/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
+CI holds a floor under all cases, hard ones included: precision 62/62 and recall 62/63, stored in [tests/test_eval.py](../tests/test_eval.py). The floor is a ratio, so adding enough passing cases can hide one worse hard case.
 
 In two recorded runs on the sample documents, the optional AI path read every field right and raised one false alarm each time ([ai-extraction.md](ai-extraction.md)). Through the gateway it read 81 of 81 fields on text-layer PDFs and 81 of 81 on scans, with the false alarm on a scan. Through Claude Code it read 153 of 153 fields on text-layer PDFs, and the readings give 5 discrepancies where the text set gives 4. The extra one is a false alarm on a text-layer PDF.
 
@@ -117,7 +117,7 @@ Every request emits one JSON log line (`lc_checker/obs.py`) and, on Cloudflare, 
 - **Pre-check, not a legal opinion.** The bank's examiner decides.
 - **Semi-structured text.** The text parser expects `Label: value` lines; scans need the optional AI path and human review in the document view.
 - **MT700 and MT707 only.** No ISP98, URR 725, eUCP, or LOI checks.
-- **20 presentation rules, not all of UCP 600.** Signatures, non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
+- **20 presentation rules, not all of UCP 600.** Non-ocean transport documents (Art. 19, 21, 23–25), certificate content, instalments, and most 47A clauses are not checked.
 - **Port typos.** Only a one-letter difference in a name of 5 or more letters goes to review. The port list (`lc_checker/ports.py`, from the World Port Index) is not complete, so a real port missing from it and one letter away from the credit's port comes out as `review` instead of a discrepancy.
 - **Keyword clause matching.** Clean B/Ls and soft clauses rely on wording patterns; unusual drafting can slip through.
 - **AI readings.** Hidden text, AI-typed plain text and exit codes have their own limits: [ai-extraction.md](ai-extraction.md#limits).

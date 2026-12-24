@@ -9,6 +9,6 @@
      "expect": [["insurance_document_type", "Insurance certificate"]], "why": "UCP 600 Art. 28(c): cover notes are not accepted. No rule checks the type of insurance document."},
     {"id": "hard-invoice-unsigned", "base": "lead-silver-ore",
      "edits": [["01_commercial_invoice.txt", "Signed: for KESTREL RIDGE RESOURCES (PTY) LTD", ""]],
-     "expect": [["invoice_signature", "Commercial invoice"]], "why": "46A asks for a SIGNED invoice (Art. 18(a)(iv) does not require a signature, but the credit does). No rule checks signatures."}
+     "expect": [["invoice_signature", "Commercial invoice"]], "why": "46A asks for a SIGNED invoice (Art. 18(a)(iv) does not require a signature, but the credit does). The required documents check looks for the signature the credit asks for."}
   ]
 }

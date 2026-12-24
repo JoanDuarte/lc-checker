@@ -97,7 +97,7 @@ Fixing first is dearer and still needs a waiver, because re-issuing a document c
 
 ## Engineering
 
-`python eval/run.py` gets **71 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the 2 misses are hard cases written to show where the rules stop.
+`python eval/run.py` gets **72 of 73** synthetic cases exactly right (12 of 12 traps with no false alarm); the miss is a hard case written to show where the rules stop.
 The public demo was attacked deliberately after it went live: nested JSON that killed the Worker, quadratic parsing, `Infinity`, impossible dates, no rate limit; each is fixed and has a test.
 Python 3.10+, standard library only; it runs as a CLI, a web app, an MCP server, a Cloudflare Worker or a Docker image.
 Evaluation, security, setup, MCP sign-in (OAuth with Entra ID), architecture and observability: [docs/engineering.md](docs/engineering.md).

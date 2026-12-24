@@ -86,10 +86,11 @@ class CheckWithAmendments(unittest.TestCase):
         self.assertNotIn(("ports", "Bill of lading"), bad)
         self.assertIn(("ports", "Insurance certificate"), bad)
 
-    def test_accepting_pending_clears_late_presentation(self):
+    def test_accepting_pending_clears_late_presentation_and_asks_for_the_applicants_signature(self):
         p = self.r["amendments"]["if_pending_accepted"]
         self.assertEqual([f["rule"] for f in p["resolved"]], ["presentation_period"])
-        self.assertEqual(p["counts"]["discrepancy"], 3)
+        self.assertEqual([(f["rule"], f["document"]) for f in p["introduced"]], [("certificate_of_quality_signature", "Certificate of quality")])
+        self.assertEqual(p["counts"]["discrepancy"], 4)
 
     def test_pending_amendment_brings_a_soft_clause(self):
         new = self.r["amendments"]["new_risks"]

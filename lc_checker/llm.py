@@ -184,6 +184,7 @@ def extract(text=None, pdf_bytes=None):
     doc["kind"] = raw.get("kind") or (text and doc_kind(text))
     doc["raw"] = layer or ""
     doc["text_layer"] = bool(squash(layer))
+    doc["from_pdf"] = bool(pdf_bytes)
     doc["provenance"] = provenance
     doc["read_by_ai"] = True
     return doc

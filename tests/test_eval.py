@@ -14,8 +14,8 @@ from lc_checker.rules import RULES
 ROOT = Path(__file__).resolve().parent.parent
 HARDCODED_TEST_COUNT = re.compile(r"\b\d+\s+tests\b", re.IGNORECASE)
 
-PRECISION_FLOOR = Fraction(61, 61)
-RECALL_FLOOR = Fraction(61, 63)
+PRECISION_FLOOR = Fraction(62, 62)
+RECALL_FLOOR = Fraction(62, 63)
 MIN_CASES = 73
 
 

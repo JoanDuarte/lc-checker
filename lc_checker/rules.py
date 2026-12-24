@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import DOC_NAMES, norm, port_matches, port_misspelled
+from .parse import DOC_NAMES, SIGN_WORD, norm, port_matches, port_misspelled, read_signature
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -67,6 +67,80 @@ def shipment_dates(docs):
 def presentation_dates(docs):
     return [d["presentation_date"] for d in by_kind(docs).get("cover_letter", ()) if d.get("presentation_date")]
 
+
+def scanned(d):
+    """A document read by the model from an image: there is no page text to search for what is (not) on it."""
+    return d.get("text_layer") is False
+
+
+def signature_rule(kind):
+    return kind.removeprefix("commercial_") + "_signature"
+
+
+def quote(text, n=110):
+    """Up to n characters of text, around the signature word when there is one."""
+    word = SIGN_WORD.search(text.upper())
+    start = max(0, word.start() - n // 2) if word and word.end() > n else 0
+    cut = text[start:start + n].rstrip(".")
+    return ("…" if start else "") + cut + ("…" if len(text) > start + n else "")
+
+
+ART_3 = ("UCP 600 Art. 3 counts handwriting, a facsimile or perforated signature, a stamp, a symbol or any mechanical or electronic "
+         "authentication as a signature.")
+APPLICANT_SIGNS = re.compile(r"\bSIGN(?:ED|ATURE) (?:BY|OF) (?:THE )?(?:APPLICANT|BUYER|OPENER)\b")
+WANTS_APPLICANT = re.compile(rf"\bCOUNTER[- ]?SIGNED\b|{APPLICANT_SIGNS.pattern}")
+NAMES_SIGNER = re.compile(r"\bSIGNED BY\b|\bSIGNATURE OF\b")
+
+
+def names_applicant(lc, line):
+    applicant = norm(lc["applicant"])
+    return bool(applicant and applicant in norm(line)) or bool(re.search(r"\b(APPLICANT|BUYER|OPENER)\b", norm(line)))
+
+
+def signature(lc, d, docs, clauses):
+    """The finding on one document the credit asks to be signed, or None when its text shows the signature."""
+    clause = next((c for c in clauses if c["certain"]), clauses[0])
+    certain, asks = clause["certain"], quote(clause["text"])
+    here = f"\"{d['name']}\"" if doc_label(d, docs) != name(d["kind"]) else "this document"
+    state, line = read_signature(d.get("raw") or "")
+    demand = f"{clause['field']} asks for a signature: \"{asks}\"." if certain else (
+        f"{clause['field']} mentions a signature, and it is not clear that it means this document: \"{asks}\".")
+    make = lambda severity, found, fix: Finding(signature_rule(d["kind"]), severity, name(d["kind"]),
+                                                f"{clause['field']}; UCP 600 Art. 3, 14(a); ISBP 821 section A (signatures)", f"{demand} {found}", fix)
+    if state == "absent" and (d.get("from_pdf") or scanned(d)):
+        return make(NOT_CHECKED, f"The text of {here}, a PDF, shows no signature. A signature can be an image; confirm by eye.", "")
+    if state == "absent":
+        shows = f"The text of {here} shows " + (f"\"{quote(line)}\"." if line else "no signature.")
+        if certain:
+            return make(DISCREPANCY, shows, "Have the party that must sign it sign it, then present the signed document.")
+        return make(REVIEW, shows, "Read the clause. If it covers this document, have it signed before presenting.")
+    if state == "unclear":
+        return make(REVIEW, f"The text of {here} shows \"{quote(line)}\", which may or may not be a signature.", f"Check the original. {ART_3}")
+    if any(WANTS_APPLICANT.search(c["text"].upper()) for c in clauses) and not names_applicant(lc, line):
+        return make(REVIEW, f"The text of {here} shows \"{quote(line)}\", which does not name the applicant, so this check cannot tell who signed.",
+                    "Check on the original that the party the credit names signed it.")
+    return None
+
+
+def signatures(lc, docs):
+    """(findings that need a decision, findings not checked, what the passed line can say about signatures)."""
+    clauses, out, asked = lc["signature_clauses"], [], []
+    for kind, presented in by_kind(docs).items():
+        mine = [c for c in clauses if c["kind"] == kind or (c["kind"] is None and c["field"] == "47A")]
+        if mine and kind != "cover_letter":
+            asked += mine
+            out += [f for d in presented if (f := signature(lc, d, docs, mine))]
+    unknown = [c["text"] for c in clauses if c["kind"] is None and c["field"] == "46A"]
+    if unknown:
+        out.append(Finding("document_signature", NOT_CHECKED, "Unrecognised document", "46A; ISBP 821 section A (signatures)",
+                           "46A asks for a signature on a document this tool does not recognise: " + "; ".join(f"\"{quote(t)}\"" for t in unknown[:5])
+                           + (f" and {len(unknown) - 5} more" if len(unknown) > 5 else "") + ". Confirm by eye that it is there and signed."))
+    signed = ", and signed where the credit asks" if asked and not out else ""
+    if signed and any(NAMES_SIGNER.search(c["text"].upper()) for c in asked):
+        signed += ". Who signed is not checked"
+    return [f for f in out if f.severity != NOT_CHECKED], [f for f in out if f.severity == NOT_CHECKED], signed
+
+
 def required_documents(lc, docs):
     have = by_kind(docs)
     out = []
@@ -75,7 +149,9 @@ def required_documents(lc, docs):
             out.append(Finding("required_document", DISCREPANCY, name(kind), "UCP 600 Art. 14(a), 46A",
                                f"The credit requires: {req['text']}. No such document was presented.",
                                f"Obtain and present the {name(kind).lower()}."))
-    return out or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)", "Every document listed in 46A was presented.")]
+    undecided, unchecked, signed = signatures(lc, docs)
+    return (out + undecided or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)",
+                                        f"Every document listed in 46A was presented{signed}.")]) + unchecked
 
 
 def originals(lc, docs):
@@ -305,11 +381,6 @@ def credit_number(lc, docs):
                         f"47A requires every document to show credit number {lc['lc_number']}; not found on: {', '.join(missing)}.",
                         f"Add \"L/C No: {lc['lc_number']}\" to each of these documents.")]
     return [Finding("credit_number", OK, "All", "47A", f"Every document shows credit number {lc['lc_number']}.")]
-
-
-def scanned(d):
-    """A document read by the model from an image: there is no page text to search for what is (not) on it."""
-    return d.get("text_layer") is False
 
 
 def invoice_references(lc, docs):
