@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 import unittest
+from itertools import islice, permutations
 from pathlib import Path
 
 from lc_checker import api, check
@@ -217,7 +218,7 @@ class SignatureWords(unittest.TestCase):
 
     def test_long_texts_are_read_in_linear_time(self):
         n = 20_000
-        for text in ("SIGNED " * n, "S " * n, "SGD 10 " * n, "SIGNED" * n, "S" + " " * n, "S I G N " * n, "SGD 1" * n, "1" * n, "\n" * n, "TO \n" * n, " ".join(f"PACK{i:X}AGE" for i in range(n)), "+QUIET\n" * n, "CON " * n, "CONSIGNED " * n, " ".join(f"SIGNA{i}X" for i in range(n)), "SIGHT DRAFT " * n, "COVER NOTE " * n,
+        for text in ("SIGNED " * n, "S " * n, "SGD 10 " * n, "SIGNED" * n, "S" + " " * n, "S I G N " * n, "SGD 1" * n, "1" * n, "\n" * n, "TO \n" * n, " ".join(f"PACK{i:X}AGE" for i in range(n)), "+QUIET\n" * n, " ".join(map("".join, islice(permutations("SIGNATURE"), 0, 360_000, 18))), "CON " * n, "CONSIGNED " * n, " ".join(f"SIGNA{i}X" for i in range(n)), "SIGHT DRAFT " * n, "COVER NOTE " * n,
                      "NO " * n + "COVER NOTE", "INSURANCE (" * n, "SIGNED\n+" * n, "SIGNED\n" * n, "INVOICE " * n + "SIGNED"):
             for place in ("46A", "47A", "document"):
                 with self.subTest(text=text[:20], place=place):

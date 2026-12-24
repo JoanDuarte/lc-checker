@@ -12,6 +12,7 @@ INSIDE = re.compile(r"SIGNED|SIGNING|SIGNAT|AUTOGRAPH|^SIGNA$|^(?:COUNTER|CO|PRE
 ERRORS = {"SIGNED": 1, "SIGNING": 1, "UNSIGNED": 1, "SIGNATURE": 2, "SIGNATURES": 2, "SIGNATORY": 2, "SIGNATORIES": 2, "COUNTERSIGNED": 2}
 NEAR = {length: [(w, frozenset(w), n) for w, n in ERRORS.items() if abs(length - len(w)) <= n] for length in range(5, 16)}
 OTHER_WORDS = re.compile(r"^(?:RE|UN|NON|PRE|MIS|SUB)?(?:CON|AS|DE|RE)SIGN(?!ATUR|ATOR(?:Y|IES))|^LIGATURES?$")
+CLOSE_MAX = 5_000
 GAP = r"[\W_]*"  # what may stand between the letters of a broken word
 SPLIT = re.compile("|".join(GAP.join(w) for w in ("SIGNED", "SIGNATURE", "SIGNATORY", "SIGNATORIES")))
 LOOKALIKES = str.maketrans("013456789|!$", "OIEASGTBGIIS")
@@ -38,17 +39,26 @@ def within(a, b, errors):
     return rows[-1][-1] <= errors
 
 
-def is_signature_word(word):
-    """word: capitals and digits, as printed."""
-    letters = word.translate(LOOKALIKES)
-    if OTHER_WORDS.search(letters):
-        return False
-    if word in EXACT or SGD.search(word) or INSIDE.search(letters):
-        return True
-    # One error loses at most one letter of the word. That rules out nearly every other word without counting errors.
-    used = set(letters)
-    near = [(w, n) for w, needed, n in NEAR.get(len(letters), ()) if len(needed & used) >= len(needed) - n]
-    return bool(near) and sum(c.isalpha() for c in word) >= 3 and any(within(letters, w, n) for w, n in near)
+def near(word):
+    """The listed words this one could be with a few errors, by its letters alone: one error loses at most one of them."""
+    letters = set(word.translate(LOOKALIKES))
+    return [w for w, needed, n in NEAR.get(len(word), ()) if len(needed & letters) >= len(needed) - n]
+
+
+def signature_words(words):
+    """Which of these words, in capitals, are on the list."""
+    found, close = set(), []
+    for word in words:
+        letters = word.translate(LOOKALIKES)
+        if OTHER_WORDS.search(letters):
+            continue
+        if word in EXACT or SGD.search(word) or INSIDE.search(letters):
+            found.add(word)
+        elif near(word) and sum(c.isalpha() for c in word) >= 3:
+            close.append(word)
+    if len(close) > CLOSE_MAX:  # no credit has so many: a person looks, and nobody can keep the server counting errors
+        return found.union(close)
+    return found.union(word for word in close if any(within(word.translate(LOOKALIKES), w, ERRORS[w]) for w in near(word)))
 
 
 def capitals(text):
@@ -80,7 +90,7 @@ def signature_mentions(texts):
     marks = {ord(c): None for c in set().union(*texts) if unicodedata.combining(c)}
     texts = [t.translate(marks) for t in texts] if marks else texts
     printed = capitals("\nX\n".join(texts))  # the X keeps a word from running into the next text
-    found = {w for w in set(WORD.findall(printed)) if is_signature_word(w)}
+    found = signature_words(set(WORD.findall(printed)))
     places, previous = [], ""
     for m in WORD.finditer(printed) if found else ():
         if m[0] in found and not (previous == "CON" and m[0].translate(LOOKALIKES).startswith("SIGN")):  # "CON" + line end + "SIGNED"
