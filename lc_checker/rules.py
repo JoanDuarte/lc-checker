@@ -8,7 +8,7 @@ from dataclasses import dataclass, asdict
 from datetime import timedelta
 
 from .parse import COVER_NOTE, DOC_NAMES, cover_note, kinds_named, norm, port_matches, port_misspelled
-from .signature_words import signature_excerpt
+from .signature_words import excerpt, signature_mentions
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -82,20 +82,23 @@ def lines_about_signatures(d, label):
     """What the text of a document has on signatures, as a fact about the text and never about the document."""
     if scanned(d):
         return f"The {label} is a scan with no text to search."
-    found = [line for line in map(lambda s: signature_excerpt(s, 110), (d.get("raw") or "").splitlines()) if line]
+    found = signature_mentions([" ".join(line.split()) for line in (d.get("raw") or "").splitlines()])
     if not found:
         return f"No line in the text of the {label} has a signature word."
     more = f" and {len(found) - LINES_SHOWN} more" if len(found) > LINES_SHOWN else ""
-    return f"Lines with a signature word in the text of the {label}: " + ", ".join(f"\"{line}\"" for line in found[:LINES_SHOWN]) + more + "."
+    return f"Lines with a signature word in the text of the {label}: " + ", ".join(f"\"{excerpt(line, place, 110)}\"" for _, line, place in found[:LINES_SHOWN]) + more + "."
 
 
 def signatures(lc, docs):
     """One review per clause of 46A or 47A with a signature word. A person judges what it asks for and what the originals show."""
-    have, out = by_kind(docs), []
+    out = []
+    clauses = list(dict.fromkeys(lc["clauses"] + lc.get("unread", [])))
+    asked = [(clauses[i][0], text, place) for i, text, place in signature_mentions([text.rstrip(" .") for _, text in clauses])]
+    if not asked:
+        return []
     on_document = {kind: " ".join(lines_about_signatures(d, doc_label(d, docs)[0].lower() + doc_label(d, docs)[1:]) for d in presented)
-                   for kind, presented in have.items()}
-    asked = [(field, excerpt, text) for field, text in dict.fromkeys(lc["clauses"]) if (excerpt := signature_excerpt(text.rstrip(" ."), 300))]
-    for field, excerpt, text in asked[:CLAUSES_SHOWN]:
+                   for kind, presented in by_kind(docs).items()}
+    for field, text, place in asked[:CLAUSES_SHOWN]:
         named = kinds_named(text)
         if not named or DOCUMENTS_IN_GENERAL.search(text.upper()):
             where, document = "The clause does not make clear which document it is about.", "Document not clear"
@@ -107,7 +110,7 @@ def signatures(lc, docs):
             if also:
                 where += f" The clause also names: {', '.join(map(name, also)).lower()}."
         out.append(Finding("signature_mention", REVIEW, document, f"{field}; UCP 600 Art. 3, 14(a)",
-                           f"{field} mentions a signature: \"{excerpt}\". {where}",
+                           f"{field} mentions a signature: \"{excerpt(text, place, 300)}\". {where}",
                            "Read the clause and look at the original. This check does not judge signatures."))
     if len(asked) > CLAUSES_SHOWN:
         out.append(Finding("signature_mention", REVIEW, "Document not clear", "46A, 47A; UCP 600 Art. 3, 14(a)",

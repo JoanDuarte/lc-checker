@@ -4,20 +4,19 @@ The list is closed and documented in docs/engineering.md (Signature words). Chan
 """
 import re
 import unicodedata
-from functools import lru_cache
+from bisect import bisect
+from itertools import accumulate
 
-EXACT = {"SIGN", "SIGNS", "SIGNER", "SIGNERS", "SIG", "SIGS", "SIGD", "SIGND", "SGND", "SGNED", "SGD"}
+EXACT = {"SIGN", "SIGNS", "SIGNER", "SIGNERS", "SIG", "SIGS", "SIGD", "SIGND", "SGND", "SGNED"}
 INSIDE = re.compile(r"SIGNED|SIGNING|SIGNAT|AUTOGRAPH|^SIGNA$|^(?:COUNTER|CO|PRE|HAND|E|DOCU)-?SIGNS?$")
-ONE_ERROR = ("SIGNED", "SIGNING", "UNSIGNED")
-TWO_ERRORS = ("SIGNATURE", "SIGNATURES", "SIGNATORY", "SIGNATORIES", "COUNTERSIGNED")
+ERRORS = {"SIGNED": 1, "SIGNING": 1, "UNSIGNED": 1, "SIGNATURE": 2, "SIGNATURES": 2, "SIGNATORY": 2, "SIGNATORIES": 2, "COUNTERSIGNED": 2}
+NEAR = {length: [(w, frozenset(w), n) for w, n in ERRORS.items() if abs(length - len(w)) <= n] for length in range(5, 16)}
 OTHER_WORDS = re.compile(r"^(?:RE|UN|NON|PRE|MIS|SUB)?(?:CON|AS|DE|RE)SIGN(?!ATUR|ATOR(?:Y|IES))|^LIGATURES?$")
-SPLIT = re.compile(r"SIGN(?:ED|ATURE|ATOR(?:Y|IES))")
+GAP = r"[\W_]*"  # what may stand between the letters of a broken word
+SPLIT = re.compile("|".join(GAP.join(w) for w in ("SIGNED", "SIGNATURE", "SIGNATORY", "SIGNATORIES")))
 LOOKALIKES = str.maketrans("013456789|!$", "OIEASGTBGIIS")
 WORD = re.compile(r"[^\W_]+(?:[|!$][^\W_]+)*")
-COPIES = r"(?:ORIGINAL|COP(?:Y|IES)|FOLD|SETS?)"
-SINGAPORE_DOLLARS = re.compile(
-    rf"\bSGD\s*\d[\d.,']*\d(?![\d.,'])(?!\s*{COPIES})|\bSGD\s*\d(?=\s*(?:PER|EACH|FOR|WILL)\b|\s*/|\W*$)"
-    r"|(?:\d[.,]\d{2,3}|\b(?:OF|FEES?|CHARGES?|AMOUNT|PLUS|:)\s*\d{2,})\s*SGD\b(?!\s*(?:BY|AND|IN)\b)", re.IGNORECASE)
+SGD = re.compile(r"^\d*SGD\d*$")  # also Singapore dollars: a text rule cannot tell them apart, so a person looks
 
 
 def within(a, b, errors):
@@ -39,54 +38,63 @@ def within(a, b, errors):
     return rows[-1][-1] <= errors
 
 
-@lru_cache(maxsize=20_000)
 def is_signature_word(word):
     """word: capitals and digits, as printed."""
     letters = word.translate(LOOKALIKES)
     if OTHER_WORDS.search(letters):
         return False
-    if word in EXACT or INSIDE.search(letters):
+    if word in EXACT or SGD.search(word) or INSIDE.search(letters):
         return True
-    if sum(c.isalpha() for c in word) < 3 or len(set("SIGN") & set(letters)) < 2:
+    # One error loses at most one letter of the word. That rules out nearly every other word without counting errors.
+    used = set(letters)
+    near = [(w, n) for w, needed, n in NEAR.get(len(letters), ()) if len(needed & used) >= len(needed) - n]
+    return bool(near) and sum(c.isalpha() for c in word) >= 3 and any(within(letters, w, n) for w, n in near)
+
+
+def capitals(text):
+    """The same text in plain capitals, one for one, so that a place in it is a place in text."""
+    if text.isascii():
+        return text.upper()
+    plain = {}
+    for c in set(text):
+        letters = [x for x in unicodedata.normalize("NFKD", c).upper() if x.isalnum()]
+        plain[ord(c)] = letters[0] if letters else c
+    return text.translate(plain)
+
+
+def is_broken_word(text, start, end):
+    """Is text[start:end], which spells a signature word over several printed words, that word and not "CONSIG" + "NED"?"""
+    words = WORD.findall(text[start:end])
+    if len(words) == 1 or any(len(w) > 1 and w.isdigit() for w in words):  # "BAGS 16 NATURE"
         return False
-    return any(within(letters, w, 1) for w in ONE_ERROR) or any(within(letters, w, 2) for w in TWO_ERRORS)
+    begin = start
+    while begin and text[begin - 1].isalnum():
+        begin -= 1
+    before = re.search(r"(?<![^\W_])CON[\W_]*$", text[max(0, begin - 10):begin]) if begin == start else None
+    return not before and not OTHER_WORDS.search(text[begin:start].translate(LOOKALIKES) + "SIGN")
 
 
-def find_signature_word(text):
-    """Where the first one starts in text, or None. Also finds one broken by a space, a hyphen or a line end."""
-    money = [m.span() for m in SINGAPORE_DOLLARS.finditer(text)]
-    hits: list[int] = []
-    starts: dict[int, tuple[str, int]] = {}  # where each printed word begins in the joined text: its letters, its place in text
-    pieces, length, previous = [], 0, ""
-    for m in WORD.finditer(text):
-        word = "".join(c for c in unicodedata.normalize("NFKD", m[0]).upper() if not unicodedata.combining(c))
-        letters = word.translate(LOOKALIKES)
-        other = OTHER_WORDS.search(previous + letters if previous == "CON" else letters)  # "CON" + line end + "SIGNED"
-        if not other and is_signature_word(word) and not any(a <= m.start() < b for a, b in money):
-            hits.append(m.start())
-            break
-        starts[length] = (letters, m.start())
-        pieces.append("." if other or (word.isdigit() and len(word) > 1) else letters)
-        length += len(pieces[-1])
-        previous = letters
-    joined = "".join(pieces)
-    for m in SPLIT.finditer(joined):
-        # "CONSIG" + "NED" is consigned. "AS" + "SIG" + "NED" is signed: there the prefix is a word of its own.
-        if any(joined.startswith(p, m.start() - len(p)) and (w := starts.get(m.start() - len(p))) and (p == "CON" or w[0] != p) for p in ("CON", "AS", "DE", "RE")):
-            continue
-        begin = m.start()
-        while begin not in starts:
-            begin -= 1
-        hits.append(starts[begin][1])
-        break
-    return min(hits, default=None)
+def signature_mentions(texts):
+    """[(index, text, place)]: each text that has a signature word, and where the first one starts.
+    Also finds one broken by a space, a hyphen or a line end. All texts are read in one pass, because an attacker can send many."""
+    marks = {ord(c): None for c in set().union(*texts) if unicodedata.combining(c)}
+    texts = [t.translate(marks) for t in texts] if marks else texts
+    printed = capitals("\nX\n".join(texts))  # the X keeps a word from running into the next text
+    found = {w for w in set(WORD.findall(printed)) if is_signature_word(w)}
+    places, previous = [], ""
+    for m in WORD.finditer(printed) if found else ():
+        if m[0] in found and not (previous == "CON" and m[0].translate(LOOKALIKES).startswith("SIGN")):  # "CON" + line end + "SIGNED"
+            places.append(m.start())
+        previous = m[0]
+    places += [m.start() for m in SPLIT.finditer(printed.translate(LOOKALIKES)) if is_broken_word(printed, *m.span())]
+    starts = [0, *accumulate(len(t) + 3 for t in texts)]
+    first: dict[int, int] = {}
+    for place in sorted(places):
+        first.setdefault(bisect(starts, place) - 1, place)
+    return [(i, texts[i], place - starts[i]) for i, place in first.items()]
 
 
-def signature_excerpt(text, limit):
-    """At most this many characters of text around its first signature word, or None when it has none."""
-    text = " ".join(text.split())
-    at = find_signature_word(text)
-    if at is None:
-        return None
-    start = 0 if len(text) <= limit else min(max(0, at - limit // 3), len(text) - limit)
+def excerpt(text, place, limit):
+    """At most this many characters of text, with the place in it."""
+    start = 0 if len(text) <= limit else min(max(0, place - limit // 3), len(text) - limit)
     return ("…" if start else "") + text[start:start + limit] + ("…" if start + limit < len(text) else "")

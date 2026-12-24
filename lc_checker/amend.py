@@ -81,24 +81,6 @@ def render_tags(tags):
     return "\n".join(f":{k}:{v}" for k, v in tags.items()) + "\n"
 
 
-def unread(text, amendment=False):
-    """46A and 47A text the tags leave out: a block another one replaces, or an amendment's text with no /ADD/ code.
-    Placed before the credit, where a later block of the same field wins, so only the signature words in it count."""
-    out, blocks = [], tag_blocks(text)
-    last = {tag: i for i, (tag, _) in enumerate(blocks)}
-    for i, (tag, value) in enumerate(blocks):
-        field = NARRATIVE.get(tag, tag)
-        if field not in ("46A", "47A"):
-            continue
-        if amendment and tag in NARRATIVE and i == last[tag]:
-            value = re.split(r"(?m)^\s*/(?:ADD|DELETE|REPALL)/", value)[0]
-        elif not amendment and i == last[tag]:
-            continue
-        if value.strip():
-            out.append(f":{field}:{value.strip()}\n")
-    return "".join(out)
-
-
 def apply_one(tags, a):
     """Apply one parsed MT707 to an MT700 tag dict (in place). Returns (changes, warnings)."""
     t, changes, warns = a["tags"], [], []
@@ -147,7 +129,6 @@ def apply_amendments(lc_text, mt707_texts):
     base = mt700_tags(lc_text)
     amendments = sorted((parse_mt707(x) for x in mt707_texts), key=lambda a: a["number"] or 0)
     in_force, with_pending = dict(base), dict(base)
-    unread_in_force = unread_with_pending = unread(lc_text)
     log, warnings = [], []
     expected = 1
     for a in amendments:
@@ -166,10 +147,6 @@ def apply_amendments(lc_text, mt707_texts):
         if re.search(r"DEEMED (TO BE )?ACCEPTED|UNLESS REJECTED", flat(a["raw"])):
             warnings.append(f"Amendment {n} says it is deemed accepted unless rejected: that provision is disregarded (UCP 600 Art. 10(f)).")
         changes, extra_warns = apply_one(dict(with_pending), a)
-        if a["status"] in (ACCEPTED, PENDING):
-            unread_with_pending += unread(a["raw"], amendment=True)
-        if a["status"] == ACCEPTED:
-            unread_in_force += unread(a["raw"], amendment=True)
         if a["status"] == ACCEPTED:
             _, w1 = apply_one(in_force, a)
             _, w2 = apply_one(with_pending, a)
@@ -181,9 +158,33 @@ def apply_amendments(lc_text, mt707_texts):
             warnings.append(f"Amendment {n}: {w}")
         log.append({"number": n, "date": a["date"], "status": a["status"], "changes": changes})
     return {
-        "in_force": unread_in_force + render_tags(in_force),
-        "with_pending": unread_with_pending + render_tags(with_pending),
+        "in_force": render_tags(in_force),
+        "with_pending": render_tags(with_pending),
         "has_pending": any(x["status"] == PENDING for x in log),
         "log": log,
         "warnings": warnings,
     }
+
+
+def left_out(text, amendment):
+    """(field, item) of the 46A and 47A text that applying the amendments does not read: a block that a later one replaces,
+    or an amendment's text under the tag of the credit or with no /ADD/ code."""
+    blocks, out = tag_blocks(text), []
+    last = {tag: i for i, (tag, _) in enumerate(blocks)}
+    for i, (tag, value) in enumerate(blocks):
+        if amendment and tag in NARRATIVE and i == last[tag]:
+            value = re.split(r"(?m)^/(?:ADD|DELETE|REPALL)/", value)[0]
+        elif not amendment and i == last[tag]:
+            continue
+        if NARRATIVE.get(tag, tag) in ("46A", "47A"):
+            out += [(NARRATIVE.get(tag, tag), item) for item in split_items(value)]
+    return out
+
+
+def unread_clauses(lc_text, mt707_texts):
+    """What left_out finds for the credit in force, and for the credit if pending amendments are accepted.
+    It changes no rule: a signature it mentions still goes to a person."""
+    amendments = [parse_mt707(x) for x in mt707_texts]
+    found = {status: [c for a in amendments if a["status"] == status for c in left_out(a["raw"], True)] for status in (ACCEPTED, PENDING)}
+    in_force = left_out(lc_text, False) + found[ACCEPTED]
+    return in_force, in_force + found[PENDING]

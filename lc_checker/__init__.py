@@ -55,10 +55,11 @@ def check(lc_text, files, use_llm=None, amendments=None, costs=None, typed_by_ai
     amend = None
     original_text = lc_text
     if amendments:
-        from .amend import apply_amendments
-        amend = apply_amendments(lc_text, amendments)
+        from .amend import apply_amendments, unread_clauses
+        amend = {**apply_amendments(lc_text, amendments), "unread": unread_clauses(lc_text, amendments)}
         lc_text = amend["in_force"]
     lc = parse_mt700(lc_text)
+    lc["unread"] = amend["unread"][0] if amend else []
     docs, notes = read_documents(files, use_llm)
     findings = findings_for(lc, docs, use_llm, typed_by_ai)
     if not use_llm:
@@ -96,7 +97,7 @@ def amendment_report(original_text, amend, findings, docs, use_llm, typed_by_ai=
     def key(f):
         return (f.rule, f.document)
     if amend["has_pending"]:
-        alt = findings_for(parse_mt700(amend["with_pending"]), docs, use_llm, typed_by_ai)
+        alt = findings_for({**parse_mt700(amend["with_pending"]), "unread": amend["unread"][1]}, docs, use_llm, typed_by_ai)
         now_bad = {key(f): f for f in findings if f.severity == DISCREPANCY}
         alt_bad = {key(f): f for f in alt if f.severity == DISCREPANCY}
         counts, verdict = summary(alt)

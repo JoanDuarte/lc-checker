@@ -127,7 +127,7 @@ def parse_mt700(text):
     if missing:
         raise ValueError(f"not a readable MT700: missing field(s) {', '.join(missing)}")
     seen = {}
-    for tag, value in re.findall(r"(?m)^\s*:(\d{2}[A-Z]?):(.*)$", text):
+    for tag, value in re.findall(r"(?m)^[^\S\n]*:(\d{2}[A-Z]?):(.*)$", text):
         seen.setdefault(tag, set()).add(value.strip())
     dups = sorted(tag for tag in PARSED_TAGS if len(seen.get(tag, ())) > 1)
     if dups:
@@ -223,7 +223,7 @@ NUMBER_FIELDS = ("gross_value", "amount", "quantity_wmt", "quantity_dmt", "gross
 DATE_FIELDS = ("date", "on_board_date", "presentation_date")
 
 COVER_NOTE = re.compile(r"\bCOVER[- ]?NOTES?\b")
-COVERING_LETTER = re.compile(r"\b(?:ENCLOSE|ENCLOSED|ENCLOSING|ATTACHED|PLEASE FIND|WE PRESENT|DEAR|PRESENTATION DATE)\b|(?m:^\s*(?:TO|DOCUMENTS) ?:)")
+COVERING_LETTER = re.compile(r"\b(?:ENCLOSE|ENCLOSED|ENCLOSING|ATTACHED|PLEASE FIND|WE PRESENT|DEAR|PRESENTATION DATE)\b|(?m:^[^\S\n]*(?:TO|DOCUMENTS) ?:)")
 INSURES = re.compile(r"\b(?:INSURED|INSURERS?|ASSURED|UNDERWRITERS?)\b")
 TITLE_KINDS = [("cover_letter", ["COVER LETTER", "PRESENTATION OF DOCUMENTS"])] + DOC_KEYWORDS
 

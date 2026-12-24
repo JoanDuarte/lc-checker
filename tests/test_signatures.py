@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import time
 import unittest
@@ -10,7 +11,7 @@ from pathlib import Path
 from lc_checker import api, check
 from lc_checker.__main__ import main
 from lc_checker.mcp import respond
-from lc_checker.signature_words import find_signature_word, signature_excerpt
+from lc_checker.signature_words import excerpt, signature_mentions
 from tests.test_ai_read import ai, with_pdfs
 from tests.test_rules import corrected
 
@@ -106,6 +107,16 @@ class AMentionAlwaysAsksForAPerson(unittest.TestCase):
         rejected = f"{head}:47B:+INVOICE TO BE SIGNED\nBENEFICIARY RESPONSE: REJECTED\n"
         self.assertEqual(report(lc, docs, amendments=[rejected])["verdict"], "COMPLIANT")
 
+    def test_an_amendment_under_the_tag_of_the_credit_changes_no_rule(self):
+        lc, docs = presentation()
+        lc = re.sub(r"(?ms)^:47A:.*?(?=^:71D:)", "", lc)
+        docs[FILES["certificate_of_quality"]] = re.sub(r"(?m)^L/C No:.*\n", "", docs[FILES["certificate_of_quality"]])
+        mt707 = (":20:LC-SAMPLE-260914\n:26E:1\n:30:261001\n:47A:/ADD/+ALL DOCUMENTS MUST SHOW THE CREDIT NUMBER AND DATE.\n+DISCREPANCY FEE OF USD 999.00{}\n"
+                 "BENEFICIARY RESPONSE: ACCEPTED\n")
+        r = report(lc, docs, amendments=[mt707.format("")])
+        self.assertEqual((r["verdict"], r["cost"]["assumptions"]["discrepancy_fee"]), ("COMPLIANT", 100.0))
+        self.assertReview(report(lc, docs, amendments=[mt707.format("\n+PACKING LIST TO BE SIGNED")]))
+
     def test_four_interfaces_agree(self):
         lc, docs = presentation("COMMERCIAL INVOICE MUST BE SIGNED.", foot={"commercial_invoice": "Signature: ________"})
         want = mentions(report(lc, docs))
@@ -178,30 +189,35 @@ class SignatureWords(unittest.TestCase):
                      "SIGNATORIES", "UNDERSIGNED", "AUTOGRAPHED", "INVOICE SGD BY", "SGD 3 ORIGINALS", "AUTH. SIG.", "SIGND", "SGND", "SIGNAT.",
                      "DULYSIGNED", "ALLSIGNED", "AS SIGNED", "S I G N E D", "SIG-\nNED", "SIGNA\nTURE", "ARE S I G N E D", "5IGNED", "S1GNED", "SlGNED", "$IGNED",
                      "SIGNE0", "51GNATVRE", "S!GNATURE", "SINGED", "SIGEND", "SIGNTAURE", "SIGNITURE", "SIGANTURES", "ＳＩＧＮＥＤ", "SIG\u00adNED", "CONSIGNED AND SIGNED",
-                     "SICMATURE", "SG0INATURE", "SNIATURE", "SILICON S I G N E D", "NO. 4711 SGD BY SELLER", "SGD 10 COPIES", "OF 3 SGD"):
+                     "SICMATURE", "SG0INATURE", "SNIATURE", "SILICON S I G N E D", "NO. 4711 SGD BY SELLER", "SGD 10 COPIES", "OF 3 SGD",
+                     "SGD 15 DECEMBER 2026 BY MASTER", "50,000 SGD IN CASH", "CHARGES OF SGD 80.00", "SGD80", "150SGD"):
             with self.subTest(text):
-                self.assertIsNotNone(find_signature_word(f"INVOICE {text} IN 3 COPIES"))
+                self.assertTrue(signature_mentions([f"INVOICE {text} IN 3 COPIES"]))
 
     def test_one_typing_error_in_the_main_words(self):
         for word in ("SIGNED", "UNSIGNED", "SIGNATURE", "SIGNATURES", "SIGNATORY"):
             for i in range(len(word)):
                 for typo in (word[:i] + word[i + 1:], word[:i] + word[i + 1:i + 2] + word[i] + word[i + 2:], *(word[:i] + c + word[i + k:] for c in "AEOX01" for k in (0, 1))):
-                    self.assertIsNotNone(find_signature_word(typo), typo)
+                    self.assertTrue(signature_mentions([typo]), typo)
 
     def test_other_words(self):
         for text in ("CONSIGNED TO ORDER", "CON\nSIGNED TO ORDER", "CONSIG-\nNED", "CONSIGNEE", "ASSIGNED", "ASSIG\nNED", "UNASSIGNED", "DESIGNED", "DESIGNATED", "RESIGNED", "AT SIGHT", "SIGHTED", "SIGNIFICANT",
-                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "CHARGES OF SGD 80.00", "SGD 1,000", "80.00 SGD", "50,000 SGD", "A FEE OF 150 SGD WILL BE DEDUCTED",
-                     "SGD 5 PER DOCUMENT", "BAGS 16 NATURAL RUBBER", "S16 NATURAL", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO"):
+                     "SIGNAL", "ALIGNED", "SINGLE", "MV ENSIGN", "HS CODE 516", "BAGS 16 NATURAL RUBBER", "S16 NATURAL", "STAMPED", "EXECUTED", "INITIALLED", "FIRMADO"):
             with self.subTest(text):
-                self.assertIsNone(find_signature_word(text))
+                self.assertEqual(signature_mentions([text]), [])
+
+    def test_the_first_place_in_each_text(self):
+        texts = ["PACKING LIST", "TO BE SIGNED AND SIGNED", "CON", "SIGNED", "SIG", "NED", "Se\u0301 SIGNED"]
+        self.assertEqual(signature_mentions(texts), [(1, texts[1], 6), (3, "SIGNED", 0), (4, "SIG", 0), (6, "Se SIGNED", 3)])
+        self.assertEqual(signature_mentions([]), [])
 
     def test_excerpt(self):
-        self.assertIsNone(signature_excerpt("PACKING LIST", 50))
-        self.assertEqual(signature_excerpt("  TO BE\n SIGNED ", 50), "TO BE SIGNED")
+        self.assertEqual(excerpt("TO BE SIGNED", 6, 50), "TO BE SIGNED")
+        self.assertEqual(excerpt("A" * 50 + "SIGNED" + "B" * 50, 50, 30), "…" + "A" * 10 + "SIGNED" + "B" * 14 + "…")
 
     def test_long_texts_are_read_in_linear_time(self):
         n = 20_000
-        for text in ("SIGNED " * n, "S " * n, "SGD 1" * n, "1" * n, "CON " * n, "CONSIGNED " * n, " ".join(f"SIGNA{i}X" for i in range(n)), "SIGHT DRAFT " * n, "COVER NOTE " * n,
+        for text in ("SIGNED " * n, "S " * n, "SGD 10 " * n, "SIGNED" * n, "S" + " " * n, "S I G N " * n, "SGD 1" * n, "1" * n, "\n" * n, "TO \n" * n, " ".join(f"PACK{i:X}AGE" for i in range(n)), "+QUIET\n" * n, "CON " * n, "CONSIGNED " * n, " ".join(f"SIGNA{i}X" for i in range(n)), "SIGHT DRAFT " * n, "COVER NOTE " * n,
                      "NO " * n + "COVER NOTE", "INSURANCE (" * n, "SIGNED\n+" * n, "SIGNED\n" * n, "INVOICE " * n + "SIGNED"):
             for place in ("46A", "47A", "document"):
                 with self.subTest(text=text[:20], place=place):
@@ -210,9 +226,9 @@ class SignatureWords(unittest.TestCase):
                         docs[INSURANCE] = text + "\n" + docs[INSURANCE]
                     else:
                         lc = swap(lc, f"\n:{place}:", f"\n:{place}:+{text}\n")
-                    t = time.time()
+                    t = time.process_time()
                     report(lc, docs)
-                    self.assertLess(time.time() - t, 3)
+                    self.assertLess(time.process_time() - t, 3)
 
 
 class CoverNote(unittest.TestCase):

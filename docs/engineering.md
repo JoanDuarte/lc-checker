@@ -135,8 +135,10 @@ This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is t
 | | Found |
 |---|---|
 | Words | sign, signs, signer, signing, signed, signature, signatory, signatories, and any longer word that contains "signed", "signing", "signat" or "autograph" (unsigned, countersigned, undersigned, "dulysigned"); countersign, co-sign, e-sign, DocuSign |
-| Abbreviations | sig, sigs, sgd, sigd, signd, sgnd, sgned, signat. |
+| Abbreviations | sgd (also in SGD80), sig, sigs, sigd, signd, sgnd, sgned, signat. |
 | Typing and scanning errors | one wrong, missing, extra or swapped letter in signed, signing or unsigned; two in signature(s), signatory, signatories or countersigned. A digit or symbol that looks like a letter counts as that letter (S1GNED, 5IGNATURE) |
 | Broken words | a space, a hyphen or a line end inside signed, signature or signatory (SIGNA TURE, S I G N E D) |
 
-**Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" is Singapore dollars in an amount such as SGD 80, SGD 5 PER SET, 50,000 SGD or A FEE OF 150 SGD. Anywhere else it counts as "signed", so "charges in SGD" gives a review.
+**Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words.
+
+**SGD always counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a credit that names an amount in Singapore dollars gets a review it may not need.
