@@ -150,6 +150,7 @@ class Rules(unittest.TestCase):
             (durban, "Durben, South Africa", "Port of loading"),
             ("SHANGHAI CHINA", "Shangai China", "Port of discharge"),
             (shanghai, "Shangai/China", "Port of discharge"),
+            (shanghai, "Shang Hai, China", "Port of discharge"),
         ]:
             with self.subTest(credit=credit, shown=shown):
                 report, _ = self.bl_ports(credit, shown, field)
@@ -177,6 +178,8 @@ class Rules(unittest.TestCase):
             ("ZHENJIANG/CHINA", "Zhanjiang/China"),
             ("ZHENJIANG - CHINA", "Zhanjiang/China"),
             ("KOBE/JAPAN", "Kose/Japan"),
+            ("BASSETERRE, ST KITTS", "Basse-Terre"),
+            ("NEW HAVEN, USA", "Newhaven"),
             ("GUANG ZHOU, CHINA", "Huang Zhou, China"),
             ("SEAPORT OF YANTAI, CHINA", "Seaport of Yantian, China"),
             ("SAINT JOHNS, CANADA", "Saint John, Canada"),

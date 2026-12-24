@@ -10,7 +10,7 @@ from datetime import date
 from .ports import PORTS
 
 PORT_FIELD_MAX = 65  # SWIFT format of 44E and 44F: 65x
-LISTED_PORTS = frozenset(p.replace(" ", "") for p in PORTS)
+LISTED_PORTS = {" ": PORTS, "": frozenset(p.replace(" ", "") for p in PORTS)}  # by what joins the words
 
 
 def parse_swift_date(s):
@@ -264,10 +264,9 @@ def one_edit_apart(a, b):
     return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[1::-1] and a[2:] == b[2:])
 
 
-def phrases(name):
-    """Every run of whole words, without the spaces: 'GUANG ZHOU' -> GUANG, ZHOU, GUANGZHOU."""
+def phrases(name, joiner):
     words = name.split()
-    return {"".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+    return {joiner.join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
 
 
 def port_misspelled(expected, actual):
@@ -292,8 +291,8 @@ def port_misspelled(expected, actual):
         return False
     if any(len(a) == len(b) == 1 and a != b for a, b in zip(want.split(), got.split())):  # Terminal A, Terminal B
         return False
-    names_another_port = (phrases(names[1]) - phrases(names[0])) & LISTED_PORTS
-    return not names_another_port
+    # Both spellings: "Huang Zhou" is HUANGZHOU, but Basse-Terre is not BASSETERRE.
+    return not any((phrases(names[1], joiner) - phrases(names[0], joiner)) & listed for joiner, listed in LISTED_PORTS.items())
 
 
 def parse_document(text, name=""):
