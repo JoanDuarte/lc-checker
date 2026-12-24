@@ -8,7 +8,7 @@
 
 - **IdP owns identity.** Sign-in, MFA, conditional access, and off-boarding stay in Entra ID or any OIDC IdP; this server stores no sessions, client registry, or KV state.
 - **RFC 8414 metadata shim.** The MCP spec (2025-11-25) requires clients to refuse an authorization server whose metadata omits `code_challenge_methods_supported`, and Entra's OpenID configuration does not publish it (checked December 2026) even though Entra supports PKCE `S256`. This host advertises `/.well-known/oauth-authorization-server` copying the IdP's own `authorize` and `token` endpoints plus `S256`, so no codes, tokens, or client secrets pass through here.
-- **Fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers `503`. When the server cannot fetch the IdP's signing keys, it answers `401`. It caches the keys for an hour, so tokens signed with a cached key keep working that long during an IdP outage.
+- **Fails closed.** Without `MCP_ISSUER` and `MCP_AUDIENCE`, `/mcp` answers `503`, unless the [local dev token](#testing-without-an-idp) is on. When the server needs the IdP's signing keys and cannot fetch them, it refuses the token. It caches the keys for up to an hour, so tokens signed with a cached key can keep working that long during an IdP outage.
 - **Per-user rate limit.** Authenticated `/mcp` calls are limited per user hash (`iss|sub`), not per IP, because claude.ai connectors share Anthropic egress IPs. Refused tokens count per IP.
 - **Why not `@cloudflare/workers-oauth-provider`:** it is JavaScript (this Worker is Python) and stores tokens/clients in KV, duplicating an existing Entra ID login.
 
