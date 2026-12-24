@@ -141,7 +141,11 @@ This closed list ([`signature_words.py`](../lc_checker/signature_words.py)) is t
 
 **Not found:** executed, authenticated, stamped, sealed, initialled, certified, "ink", "specimen", and any other language. Consigned, assigned, designed, designated, resigned and ligature are other words. "SGD" joined to other letters (SGDBY, INVOICESGD) or split (S.G.D.) is not recognised.
 
-**Known gap: joined words.** Sign, signs, signer, signers, countersign, co-sign, e-sign, DocuSign, the abbreviations except signat, and some misspellings may not be recognised when one of these symbols joins them to another word or number (SIGN!STAMP, COPIES|SIGN|DATE, SGD$150). If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Words that contain "signed", "signing", "signat" or "autograph" are usually still found (SIGNED!STAMPED), but not after a word like consignee, assigned, design, resigned or reassigned. There they are missed when joined by one of these symbols (CONSIGNEE|SIGNED) and also when run together without any (CONSIGNEESIGNED). After "con" as a separate word, CON SIGNED is read as a broken "consigned".
+**Known gap: joined words.** A signature word run together with another word can be missed, with or without a symbol between them. If nothing else in 46A or 47A mentions a signature, the credit can come out `COMPLIANT`. Examples, not a complete list:
+
+- Short words joined by `|`, `!` or `$`: SIGN!STAMP, COPIES|SIGN|DATE, SGD$150.
+- Any signature word after one like consignee, assigned or design: CONSIGNEE|SIGNED, CONSIGNEESIGNED.
+- After "con" as a separate word, CON SIGNED is read as a broken "consigned".
 
 **SGD counts as "signed".** It is also the code for Singapore dollars, and a text rule cannot tell the two apart. So a 46A or 47A clause that writes Singapore dollars as "SGD" gets a review it may not need. "S$150" and "Singapore dollars" in words do not.
 
