@@ -5,8 +5,7 @@ cost of funds: pass `costs={...}` to override. The report lists the values used.
 """
 from datetime import timedelta
 
-from .parse import DOC_NAMES
-from .rules import APPLICANT_SIGNS, DISCREPANCY, signature_rule
+from .rules import DISCREPANCY
 
 DEFAULT_COSTS = {
     "discrepancy_fee": 100.0,
@@ -36,17 +35,8 @@ NOT_CURABLE = {
 }
 
 
-def applicant_signatures(lc):
-    """Rule ids of the signatures only the applicant can give."""
-    kinds = {c["kind"] for c in lc["signature_clauses"] if APPLICANT_SIGNS.search(c["text"].upper())}
-    return {signature_rule(k) for k in (DOC_NAMES if None in kinds else kinds)}
-
-
-def remedy(f, deadline_days, costs, from_applicant=()):
+def remedy(f, deadline_days, costs):
     """One discrepancy -> {action, who, days, cost, fits, note}."""
-    if f["rule"] in from_applicant:
-        return {"action": "waiver", "who": "applicant (via issuing bank)", "days": costs["waiver_days"], "cost": 0.0, "fits": None,
-                "note": "Only the applicant can give this signature. Ask the applicant to sign or to waive before presenting, or to amend the credit."}
     if f["rule"] in NOT_CURABLE:
         return {"action": "waiver", "who": "applicant (via issuing bank)", "days": costs["waiver_days"], "cost": 0.0, "fits": None,
                 "note": NOT_CURABLE[f["rule"]] + " Ask the applicant to waive before presenting, or to amend the credit."}
@@ -85,10 +75,9 @@ def estimate(lc, docs, findings, fee_from_credit=None, costs=None):
     payable = sum(inv_amounts) if inv_amounts else lc["amount"]
     per_day = payable * c["cost_of_funds"] / 360
 
-    from_applicant = applicant_signatures(lc)
     bad = [f for f in findings if f["severity"] == DISCREPANCY]
     for f in bad:
-        f["remedy"] = remedy(f, deadline_days, c, from_applicant)
+        f["remedy"] = remedy(f, deadline_days, c)
     if not bad:
         return {"assumptions": c, "last_day": str(last_day), "as_is": None, "fix_first": None, "payable": payable}
 

@@ -77,10 +77,6 @@ def main(write=True):
     rc = totals["tp"] / max(1, totals["tp"] + totals["fn"])
     pa = hard["tp"] / max(1, hard["tp"] + hard["fp"])
     ra = hard["tp"] / max(1, hard["tp"] + hard["fn"])
-    not_handled = [cid for kind, cid, _, missed, extra in rows if kind == "hard" and (missed or extra)]
-    hard_note = ("Not handled: " + ", ".join(not_handled) + "." if not_handled else
-                 "The rules handle all of them now, so this set no longer shows where the rules stop. "
-                 "The known limits are in [docs/engineering.md](../docs/engineering.md#honest-limits).")
     lines = [
         "# Evaluation results",
         "",
@@ -97,7 +93,8 @@ def main(write=True):
         "",
         f"Cases: {totals['cases']} regular cases ({totals['planted_cases']} planted, {totals['trap_cases']} traps, "
         f"{totals['clean_cases']} clean) plus {hard['hard_cases']} hard cases written after the first run to show where the rules stop "
-        f"({hard['right']} of {hard['hard_cases']} handled; see `eval/hard.json`). {hard_note}",
+        f"({hard['right']} of {hard['hard_cases']} handled; see `eval/hard.json`). What it misses: an unsigned "
+        "invoice. It shows the clause that asks for the signature for review and flags no discrepancy, because no rule judges signatures.",
         "",
         "**First run (before fixes): precision 96.8%, recall 100%, 68/70 cases exact.** The two false alarms were real bugs, "
         "both fixed: insurance cover was priced on the amount drawn instead of the CIF value (Art. 28(f)(ii)), and "

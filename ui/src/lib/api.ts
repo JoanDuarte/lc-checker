@@ -56,5 +56,6 @@ export const KIND: Record<string, [string, string]> = {
   cover_letter: ["CL", "Cover letter"],
 }
 
+// A clause that does not say which document it is about counts for every one: an "ok" would say it was settled.
 export const findingsFor = (r: Report, d: Doc) =>
-  r.findings.filter((f) => f.document.split(",").map((s) => s.trim()).includes(KIND[d.kind]?.[1] ?? d.kind))
+  r.findings.filter((f) => f.document === "Document not clear" || f.document.split(",").map((s) => s.trim()).includes(KIND[d.kind]?.[1] ?? d.kind))

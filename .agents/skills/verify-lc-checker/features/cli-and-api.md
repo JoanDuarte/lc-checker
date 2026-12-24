@@ -4,7 +4,7 @@ CLI, HTTP API, and MCP expose the presentation check, MT707 amendment applicatio
 
 ## Sub-features
 
-- `cli-presentation` checks both a discrepant (`examples/lead-silver-ore`, exit `1`) and a compliant (`examples/copper-fob-bulk`, exit `0`) presentation from the terminal.
+- `cli-presentation` checks both a discrepant (`examples/lead-silver-ore`, exit `1`) and a presentation with no discrepancy (`examples/copper-fob-bulk`, exit `0`) from the terminal.
 - `api-check-review` serves `/healthz`, `/api/sample`, `POST /api/check`, and `POST /api/review` on the local server.
 - `api-hardening` rejects deeply nested JSON (`> 16` levels) with HTTP `400` and refuses `POST /mcp` with HTTP `503` when `MCP_ISSUER` and `MCP_AUDIENCE` are unset.
 - `mcp-stdio` answers `initialize`, `tools/list`, and `tools/call` (`check_presentation`, `review_lc_draft`, `apply_amendments`) over stdin/stdout JSON-RPC.
@@ -25,10 +25,10 @@ Preconditions:
 - **CLI discrepant and compliant runs.** Run:
 	```sh
 	env -u AI_GATEWAY_API_KEY python3 -m lc_checker examples/lead-silver-ore --no-llm --json > "$EVIDENCE_DIR/cli-discrepant.json" ; rc_bad=$?
-	env -u AI_GATEWAY_API_KEY python3 -m lc_checker examples/copper-fob-bulk --no-llm --json > "$EVIDENCE_DIR/cli-compliant.json" ; rc_ok=$?
-	printf "discrepant_exit=%s\ncompliant_exit=%s\n" "$rc_bad" "$rc_ok" > "$EVIDENCE_DIR/cli-exits.txt"
+	env -u AI_GATEWAY_API_KEY python3 -m lc_checker examples/copper-fob-bulk --no-llm --json > "$EVIDENCE_DIR/cli-review.json" ; rc_ok=$?
+	printf "discrepant_exit=%s\nreview_exit=%s\n" "$rc_bad" "$rc_ok" > "$EVIDENCE_DIR/cli-exits.txt"
 	```
-	Confirm `discrepant_exit=1` with `verdict == "DISCREPANT"` (`4` discrepancies) and `compliant_exit=0` with `verdict == "COMPLIANT"` (`0` discrepancies, `19` passed).
+	Confirm `discrepant_exit=1` with `verdict == "DISCREPANT"` (`4` discrepancies) and `review_exit=0` with `verdict == "REVIEW"` (`0` discrepancies, `1` to review for the signature 46A asks for, `19` passed).
 - **HTTP API check and review.** Run:
 	```sh
 	curl -fsS "$URL/api/sample" -o "$EVIDENCE_DIR/api-sample.json"

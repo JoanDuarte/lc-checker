@@ -28,7 +28,6 @@ class Mcp(unittest.TestCase):
         r = {m["id"]: m for m in map(json.loads, out.splitlines())}
         self.assertEqual(sorted(r), [1, 2, 3, 4, 5, 6])
         self.assertEqual([t["name"] for t in r[2]["result"]["tools"]], ["review_lc_draft", "apply_amendments", "check_presentation"])
-        self.assertRegex(r[2]["result"]["tools"][2]["description"], r"in full, with its title and its signature line")
         body = lambda i: json.loads(r[i]["result"]["content"][0]["text"])
         self.assertEqual(body(3)["verdict"], "DO NOT ACCEPT AS DRAFTED")
         self.assertEqual([x["status"] for x in body(4)["log"]], ["accepted", "pending", "rejected"])

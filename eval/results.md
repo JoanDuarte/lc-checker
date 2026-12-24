@@ -6,12 +6,12 @@ when its rule and the document it names match an expected (rule, document) pair;
 
 | | all cases, including the 3 hard ones | without the hard cases |
 |---|---|---|
-| Cases exactly right | **73 / 73** | 70 / 70 |
-| Precision | **100.0%** (63 of 63 flagged were expected) | 100.0% (61 of 61) |
-| Recall | **100.0%** (63 of 63 expected were flagged) | 100.0% (61 of 61) |
+| Cases exactly right | **72 / 73** | 70 / 70 |
+| Precision | **100.0%** (62 of 62 flagged were expected) | 100.0% (61 of 61) |
+| Recall | **98.4%** (62 of 63 expected were flagged) | 100.0% (61 of 61) |
 | Traps with no false alarm | 12 / 12 | |
 
-Cases: 70 regular cases (56 planted, 12 traps, 2 clean) plus 3 hard cases written after the first run to show where the rules stop (3 of 3 handled; see `eval/hard.json`). The rules handle all of them now, so this set no longer shows where the rules stop. The known limits are in [docs/engineering.md](../docs/engineering.md#honest-limits).
+Cases: 70 regular cases (56 planted, 12 traps, 2 clean) plus 3 hard cases written after the first run to show where the rules stop (2 of 3 handled; see `eval/hard.json`). What it misses: an unsigned invoice. It shows the clause that asks for the signature for review and flags no discrepancy, because no rule judges signatures.
 
 **First run (before fixes): precision 96.8%, recall 100%, 68/70 cases exact.** The two false alarms were real bugs, both fixed: insurance cover was priced on the amount drawn instead of the CIF value (Art. 28(f)(ii)), and 'US Dollars (USD)' was not read as USD.
 
@@ -124,4 +124,4 @@ These cases are synthetic and written by the author of the rules, so the numbers
 | trap | lead-silver-ore/trap-amount-in-words-currency | – | – | – |
 | hard | lead-silver-ore/hard-port-misspelled | – | – | – |
 | hard | lead-silver-ore/hard-insurance-cover-note | insurance_document_type (Insurance certificate) | – | – |
-| hard | lead-silver-ore/hard-invoice-unsigned | invoice_signature (Commercial invoice) | – | – |
+| hard | lead-silver-ore/hard-invoice-unsigned | invoice_signature (Commercial invoice) | invoice_signature (Commercial invoice) | – |

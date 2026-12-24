@@ -7,7 +7,8 @@ import re
 from dataclasses import dataclass, asdict
 from datetime import timedelta
 
-from .parse import DOC_NAMES, SIGN_WORD, norm, port_matches, port_misspelled, read_insurance_type, read_signature
+from .parse import COVER_NOTE, DOC_NAMES, cover_note, kinds_named, norm, port_matches, port_misspelled
+from .signature_words import signature_excerpt
 
 DISCREPANCY, REVIEW, NOT_CHECKED, OK = "discrepancy", "review", "not_checked", "ok"
 
@@ -73,75 +74,45 @@ def scanned(d):
     return d.get("text_layer") is False
 
 
-def signature_rule(kind):
-    return kind.removeprefix("commercial_") + "_signature"
+DOCUMENTS_IN_GENERAL = re.compile(r"\bDOCUMENTS\b|\b(?:EACH|EVERY|ANY|NO) DOCUMENT\b")
+CLAUSES_SHOWN, LINES_SHOWN = 20, 3
 
 
-def quote(text, n=110):
-    """Up to n characters of text, around the signature word when there is one."""
-    word = SIGN_WORD.search(text.upper())
-    start = max(0, word.start() - n // 2) if word and word.end() > n else 0
-    cut = text[start:start + n].rstrip(".")
-    return ("…" if start else "") + cut + ("…" if len(text) > start + n else "")
-
-
-ART_3 = ("UCP 600 Art. 3 counts handwriting, a facsimile or perforated signature, a stamp, a symbol or any mechanical or electronic "
-         "authentication as a signature.")
-APPLICANT_SIGNS = re.compile(r"\b(?:COUNTER[- ]?)?SIGN(?:ED|ATURE) (?:BY|OF) (?:THE )?(?:APPLICANT|BUYER|OPENER)\b")
-WANTS_APPLICANT = re.compile(rf"\bCOUNTER[- ]?SIGNED\b|{APPLICANT_SIGNS.pattern}")
-NAMES_SIGNER = re.compile(r"\bSIGNED BY\b|\bSIGNATURE OF\b")
-
-
-def names_applicant(lc, line):
-    applicant = norm(lc["applicant"])
-    return bool(applicant and applicant in norm(line)) or bool(re.search(r"\b(APPLICANT|BUYER|OPENER)\b", norm(line)))
-
-
-def signature(lc, d, docs, clauses):
-    """The finding on one document the credit asks to be signed, or None when its text shows the signature."""
-    clause = next((c for c in clauses if c["certain"]), clauses[0])
-    certain, asks = clause["certain"], quote(clause["text"])
-    here = f"\"{d['name']}\"" if doc_label(d, docs) != name(d["kind"]) else "this document"
-    state, line = read_signature(d.get("raw") or "", d["kind"],
-                                 [d.get("issuer"), lc["beneficiary"] if d["kind"] in ("commercial_invoice", "packing_list") else ""])
-    demand = f"{clause['field']} asks for a signature: \"{asks}\"." if certain else (
-        f"{clause['field']} mentions a signature, and this check cannot tell for certain whether it asks for one on this document: \"{asks}\".")
-    make = lambda severity, found, fix: Finding(signature_rule(d["kind"]), severity, name(d["kind"]),
-                                                f"{clause['field']}; UCP 600 Art. 3, 14(a); ISBP 821 section A (signatures)", f"{demand} {found}", fix)
-    if state == "absent" and (d.get("from_pdf") or scanned(d)):
-        return make(REVIEW, f"The text of {here}, a PDF, shows no signature. A signature can be an image, which this check does not see.", "Confirm by eye that it is signed.")
-    if state == "absent":
-        shows = f"The text of {here} shows " + (f"\"{quote(line)}\"." if line else "no signature.")
-        if certain:
-            return make(DISCREPANCY, shows, "Have the party that must sign it sign it, then present the signed document.")
-        return make(REVIEW, shows, "Read the clause. If it covers this document, have it signed before presenting.")
-    if state == "unclear":
-        return make(REVIEW, f"The text of {here} shows \"{quote(line)}\", which may or may not be a signature.", f"Check the original. {ART_3}")
-    if any(WANTS_APPLICANT.search(c["text"].upper()) for c in clauses) and not names_applicant(lc, line):
-        return make(REVIEW, f"The text of {here} shows \"{quote(line)}\", which does not name the applicant, so this check cannot tell who signed.",
-                    "Check on the original that the party the credit names signed it.")
-    return None
+def lines_about_signatures(d, label):
+    """What the text of a document has on signatures, as a fact about the text and never about the document."""
+    if scanned(d):
+        return f"The {label} is a scan with no text to search."
+    found = [line for line in map(lambda s: signature_excerpt(s, 110), (d.get("raw") or "").splitlines()) if line]
+    if not found:
+        return f"No line in the text of the {label} has a signature word."
+    more = f" and {len(found) - LINES_SHOWN} more" if len(found) > LINES_SHOWN else ""
+    return f"Lines with a signature word in the text of the {label}: " + ", ".join(f"\"{line}\"" for line in found[:LINES_SHOWN]) + more + "."
 
 
 def signatures(lc, docs):
-    """(findings, what the passed line can say about signatures). A mention that no rule can tie to a document is a review, never a pass."""
-    clauses, out, asked = lc["signature_clauses"], [], []
-    strange = [c for c in clauses if c["kind"] == "other"]
-    for kind, presented in by_kind(docs).items():
-        mine = [c for c in clauses if c["kind"] in (kind, None)]
-        if mine and kind != "cover_letter":
-            asked += mine
-            out += [f for d in presented if (f := signature(lc, d, docs, mine))]
-    if strange:
-        texts, fields = list(dict.fromkeys(c["text"] for c in strange)), " and ".join(sorted({c["field"] for c in strange}))
-        out.append(Finding("document_signature", REVIEW, "Unrecognised document", f"{fields}; UCP 600 Art. 14(a); ISBP 821 section A (signatures)",
-                           f"{fields} mentions a signature, and this check cannot tie it to a document it reads: " + "; ".join(f"\"{quote(t)}\"" for t in texts[:5])
-                           + (f" and {len(texts) - 5} more" if len(texts) > 5 else "") + ".",
-                           "Read the clause. If it asks for a signed document, confirm by eye that the document is there and signed."))
-    signed = ", and signed where the credit asks" if asked and not out else ""
-    if signed and any(NAMES_SIGNER.search(c["text"].upper()) for c in asked):
-        signed += ". Who signed is not checked"
-    return out, signed
+    """One review per clause of 46A or 47A with a signature word. A person judges what it asks for and what the originals show."""
+    have, out = by_kind(docs), []
+    on_document = {kind: " ".join(lines_about_signatures(d, doc_label(d, docs)[0].lower() + doc_label(d, docs)[1:]) for d in presented)
+                   for kind, presented in have.items()}
+    asked = [(field, excerpt, text) for field, text in dict.fromkeys(lc["clauses"]) if (excerpt := signature_excerpt(text.rstrip(" ."), 300))]
+    for field, excerpt, text in asked[:CLAUSES_SHOWN]:
+        named = kinds_named(text)
+        if not named or DOCUMENTS_IN_GENERAL.search(text.upper()):
+            where, document = "The clause does not make clear which document it is about.", "Document not clear"
+        else:
+            # A 46A item calls for one document, the first it names. The others are details to show on it.
+            look, also = (named[:1], named[1:]) if field == "46A" else (named, [])
+            document = ", ".join(map(name, look))
+            where = " ".join(on_document.get(kind) or f"The presentation has no {name(kind).lower()}." for kind in look)
+            if also:
+                where += f" The clause also names: {', '.join(map(name, also)).lower()}."
+        out.append(Finding("signature_mention", REVIEW, document, f"{field}; UCP 600 Art. 3, 14(a)",
+                           f"{field} mentions a signature: \"{excerpt}\". {where}",
+                           "Read the clause and look at the original. This check does not judge signatures."))
+    if len(asked) > CLAUSES_SHOWN:
+        out.append(Finding("signature_mention", REVIEW, "Document not clear", "46A, 47A; UCP 600 Art. 3, 14(a)",
+                           f"{len(asked) - CLAUSES_SHOWN} more clauses mention a signature.", "Read every clause of 46A and 47A."))
+    return out
 
 
 def required_documents(lc, docs):
@@ -152,9 +123,7 @@ def required_documents(lc, docs):
             out.append(Finding("required_document", DISCREPANCY, name(kind), "UCP 600 Art. 14(a), 46A",
                                f"The credit requires: {req['text']}. No such document was presented.",
                                f"Obtain and present the {name(kind).lower()}."))
-    unsigned, signed = signatures(lc, docs)
-    return out + unsigned or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)",
-                                        f"Every document listed in 46A was presented{signed}.")]
+    return (out or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)", "Every document listed in 46A was presented.")]) + signatures(lc, docs)
 
 
 def originals(lc, docs):
@@ -524,28 +493,23 @@ COVER_NOTES_EXCLUDED = re.compile(r"\b(?:NO|NOT|EXCEPT|EXCLUDING|OTHER THAN)\b[^
 
 
 def insurance_type(lc, d, docs):
-    """Art. 28(a), (c), (d): a policy, a certificate or a declaration under an open cover, never a cover note."""
-    make = lambda severity, reference, found, fix="": [Finding("insurance_document_type", severity, "Insurance certificate", reference, found, fix)]
+    """Art. 28(c): a cover note is not accepted. Only the title settles it."""
+    make = lambda severity, found, fix="": [Finding("insurance_document_type", severity, "Insurance certificate", "UCP 600 Art. 28(c); 46A", found, fix)]
     if scanned(d):
-        return make(NOT_CHECKED, "UCP 600 Art. 28(a), (c)", "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
-    types, title = read_insurance_type(d.get("raw") or "")
-    here = f"\"{d['name']}\"" if doc_label(d, docs) != name("insurance") else "The insurance document"
-    titled = f"{here} is titled \"{quote(title)}\"" if title else f"{here} has no title that says what it is"
-    asks = lc["required_docs"].get("insurance", {}).get("text", "").upper()
-    if types == {"cover note"}:
-        credit = [text for text in [asks, *(c.upper() for c in lc["conditions"])] if re.search(r"\bCOVER[- ]?NOTE", text)]
-        if credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit):
-            return make(REVIEW, "UCP 600 Art. 28(c); 46A", f"{titled}. Art. 28(c) does not accept cover notes, but this credit mentions them.",
-                        "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
-        return make(DISCREPANCY, "UCP 600 Art. 28(c); 46A", f"{titled}. Art. 28(c) does not accept cover notes.",
-                    "Ask the insurer to issue a policy, a certificate or a declaration under an open cover.")
-    if not types or types & {"cover note", "binder"}:
-        return make(REVIEW, "UCP 600 Art. 28(a), (c); 46A", f"{titled}, so this check cannot tell whether it is a type Art. 28 accepts.",
-                    "Check the original: Art. 28(a) names a policy, a certificate or a declaration under an open cover. Art. 28(c) excludes cover notes.")
-    if "policy" not in types and re.search(r"\bPOLIC(?:Y|IES)\b", asks) and not re.search(r"\bCERTIFICATE|\bDECLARATION", asks):
-        return make(REVIEW, "UCP 600 Art. 28(d); 46A", f"{titled}, and 46A asks for a policy. Art. 28(d) accepts a policy in place of a certificate "
-                    "or a declaration. It does not say the reverse.", "Ask the insurer for the policy, or ask the applicant to accept this document.")
-    return []
+        return make(NOT_CHECKED, "Scanned insurance document: whether it is a cover note was not checked. Confirm by eye.")
+    line, is_title = cover_note(d.get("raw") or "")
+    if not line:
+        return []
+    label = doc_label(d, docs)
+    if not is_title:
+        return make(REVIEW, f"{label}: \"{line[:200]}\" mentions a cover note, outside a title that settles what the document is.",
+                    "Check the original. Art. 28(c) does not accept cover notes.")
+    credit = [text.upper() for _, text in lc["clauses"] if COVER_NOTE.search(text.upper())]
+    if credit and not any(COVER_NOTES_EXCLUDED.search(text) for text in credit):
+        return make(REVIEW, f"{label}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes, but this credit mentions them.",
+                    "Read the credit's wording on cover notes. If it does not clearly accept one, ask the insurer for a policy or a certificate.")
+    return make(DISCREPANCY, f"{label}: titled \"{line[:200]}\". Art. 28(c) does not accept cover notes.",
+                "Ask the insurer to issue a policy, a certificate or a declaration under an open cover.")
 
 
 def insurance(lc, docs):
@@ -595,8 +559,7 @@ def insurance(lc, docs):
     types = [f for ins in certs for f in insurance_type(lc, ins, docs)]
     unchecked = [f for f in types if f.severity == NOT_CHECKED]
     out += [f for f in types if f.severity != NOT_CHECKED]
-    passed = "Currency" if unchecked else "Document type, currency"
-    return (out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", f"{passed}, amount, date and endorsement pass.")]) + unchecked
+    return (out or [Finding("insurance", OK, "Insurance certificate", "UCP 600 Art. 28", "Currency, amount, date and endorsement pass.")]) + unchecked
 
 
 def impossible_dates(lc, docs):
