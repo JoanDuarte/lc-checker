@@ -120,7 +120,7 @@ Built with Claude Code: nearly every commit carries a `Co-Authored-By: Claude` t
 - **20 presentation rules, not all of UCP 600**, MT700/MT707 only (no ISP98, URR 725 or eUCP), and clauses are recognised by keyword.
 - **Text input is semi-structured** (`Label: value`); scans need the optional AI path. The samples are synthetic and the cost figures are defaults to replace with your bank's.
 - **Port typos:** only a one-letter difference in a name of 5 or more letters goes to `review`, and the port list behind it is not complete.
-- **Signatures:** only when the credit asks for one, and only in English wording. Who signed is not checked, and a signature that is an image in a PDF comes out `not_checked`.
+- **Signatures:** only when the credit mentions one, and only in English wording. A mention that the rules cannot tie to a document comes out `review`, and so does a PDF whose signature is an image. Who signed is not checked.
 - **Insurance document type:** read from the title. Who issued the document is not checked.
 - Full list in [docs/engineering.md](docs/engineering.md#honest-limits).
 

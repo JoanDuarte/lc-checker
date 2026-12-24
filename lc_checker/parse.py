@@ -78,7 +78,7 @@ WORD_NUMS = {"ONE": 1, "TWO": 2, "THREE": 3, "FOUR": 4, "DUPLICATE": 2, "TRIPLIC
 
 def classify(text):
     """Kind whose keyword appears earliest ('INVOICE ... SHOWING B/L DATE' is an invoice)."""
-    up = text.upper()
+    up = re.sub(r"\b(CERTIFICATE)S(?= OF\b)", r"\1", text.upper().replace("(S)", "S"))
     hits = [(up.find(w), i, kind) for i, (kind, words) in enumerate(DOC_KEYWORDS) for w in words if w in up]
     return min(hits)[2] if hits else None
 
@@ -107,15 +107,21 @@ DOC_PHRASE["insurance"] = re.compile(rf"(?:\b{INSURANCE_TYPES} OF )?(?:MARINE )?
 DOC_NOUN = ("(?:" + "|".join(p.pattern for p in DOC_PHRASE.values()) +
             r"|\b(?:CERTIFICATE|LIST|BILL|CONTRACT|AGREEMENT|STATEMENT|DECLARATION|LETTER|REPORT|RECEIPT|NOTE|ADVICE|MANIFEST|WAYBILL)S?\b|\bPOLIC(?:Y|IES)\b)")
 
-SIGN_WORD = re.compile(r"\b(?:(?:HAND|COUNTER)[- ]?SIGNED|UNSIGNED|SIGNED|SIGN(?:S|ING)?|SIGNATURES?|SIGNATORY)\b")
+SIGN_WORD = re.compile(r"\b(?:(?:HAND|COUNTER|CO|PRE)[- ]?|UN)?SIGN(?:ED|S|ING|ATURES?|ATOR(?:Y|IES))?\b")
 OTHER_PAPER = re.compile(rf"{DOC_NOUN}|\bCHARTER[- ]PART(?:Y|IES)\b|\bSCHEDULES?\b")
 NO_SUBJECT = re.compile(r"\W*(?:AND|OR|WHICH|IT|THEY|THESE|BOTH|ALL|EACH|MUST|SHALL|SHOULD|TO|(?:\w+LY )?SIGNED)\b")
-NO_DEMAND = re.compile(r"\bSIGNED (?:SALES |PURCHASE |SUPPLY )?(?:CONTRACT|AGREEMENT|ORDER|PRO-? ?FORMA|CHARTER[- ]PARTY(?! B))\b"
-                       r"|\b(?:CORRECTION|ALTERATION)S?\b[^.;]{0,80}?\b(?:SIGNED|SIGNATURES?)\b"
-                       r"|\b(?:CONTRACT|AGREEMENT|ORDER)(?: \S*\d\S*)?(?: WAS| IS)? SIGNED (?=ON|BY|BETWEEN|AND DATED)|\bAGAINST SIGNATURES?\b|\bPHOTOCOP(?:Y|IES) OF SIGNED \w+ (?:IS |ARE |WILL )?NOT\b")
-PERMISSION = re.compile(r"(?<!\bNO )\b(?:FACSIMILE|STAMPED|ELECTRONIC|DIGITAL|SCANNED|PRE-?PRINTED|PRINTED) SIGNATURES?\b(?:(?!\b(?:NOT|ONLY|IF|UNLESS)\b)[^,.;]){0,60}"
-                        r" (?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b(?! (?:ONLY|IF|UNLESS|PROVIDED)\b)|\bAGAINST (?:AN? )?SIGNED (?:TRUST )?RECEIPT\b|\bSIGNED (?:TRUST RECEIPT|WAIVER)\b"
-                        r"|\bSIGNED BY (?:RUBBER )?STAMP (?:IS |ARE )?(?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b")
+AGREEMENTS = r"(?:SALES |PURCHASE |SUPPLY )?(?:CONTRACT|AGREEMENT|ORDER|PRO-? ?FORMA|CHARTER[- ]PARTY(?! B))"
+# Words that speak of a signature on something that is not presented under the credit, or of a correction.
+NO_DEMAND = re.compile(rf"\b(?:PER|UNDER|OF|TO|WITH|IN|ON|AGAINST|THE|INCORPORATING|SHOWING|QUOTING|MENTIONING|STATING|INDICATING) (?:THE |AN? )?SIGNED {AGREEMENTS}\b"
+                       r"|\b(?:CONTRACT|AGREEMENT|ORDER)(?: \S*\d\S*)?(?: WAS| IS)? SIGNED (?=ON |BETWEEN )"
+                       r"|\b(?:CORRECTION|ALTERATION)S?\b(?:, IF ANY,)?(?:(?!\b(?:NOT|EVERY|EACH|ALL)\b)[^.;,]){0,80}?\b(?:SIGNED|SIGNATURES?)\b"
+                       r"|\bAGAINST SIGNATURES?\b(?! OF)|\bPHOTOCOP(?:Y|IES) OF SIGNED \w+ (?:IS |ARE |WILL )?NOT\b"
+                       r"|\bSCHEDULES?(?: (?!INVOICE|LIST|BILL|CERTIFICATE|POLICY|DOCUMENT)\w+){0,4} SIGNED\b")
+UNCONDITIONAL = r"(?:(?!\b(?:NOT|ONLY|IF|UNLESS|EXCEPT|BUT|MUST|SHALL|SHOULD|REQUIRED)\b)[^,.;])"
+ALLOWED = r"(?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b(?! (?:ONLY|IF|UNLESS|EXCEPT|PROVIDED)\b)"
+PERMISSION = re.compile(rf"(?<!\bNO )\b(?:FACSIMILE|STAMPED|ELECTRONIC|DIGITAL|SCANNED|PRE-?PRINTED|PRINTED) SIGNATURES?\b{UNCONDITIONAL}{{0,60}} {ALLOWED}"
+                        rf"|\bSIGNATURES?(?: ON (?:THE |ALL )?\w+)? (?:MAY|CAN) BE\b{UNCONDITIONAL}{{0,80}}(?=[.;,]|$)"
+                        rf"|\bAGAINST (?:AN? )?SIGNED (?:TRUST )?RECEIPT\b|\bSIGNED (?:TRUST RECEIPT|WAIVER)\b|\bSIGNED BY (?:RUBBER )?STAMP (?:IS |ARE )?{ALLOWED}")
 WAIVER = re.compile(r"\b(?:NEED NOT(?: TO)?|NOT NEED TO|NOT REQUIRED TO) BE (?:\w+ )?SIGNED\b"
                     r"|\bSIGNATURES? (?:IS |ARE )?NOT (?:REQUIRED|NECESSARY|NEEDED)\b|\bNO SIGNATURES? (?:IS |ARE )?(?:REQUIRED|NECESSARY|NEEDED)\b"
                     r"|(?<!\bNO )\bUNSIGNED\b(?:(?!NOT\b)[^.;]){0,60}? (?:ACCEPTABLE|ACCEPTED|ALLOWED|PERMITTED)\b")
@@ -125,93 +131,153 @@ NEGATION = re.compile(r"\b(?:NOT|UNLESS|EXCEPT|IF|UNSIGNED)\b"
 EXCEPTION = re.compile(r"\b(?:UNLESS|EXCEPT|IF)\b")
 SIGNS_ANOTHER = re.compile(rf"(?: AND \w+ED\b)?(?: (?!(?:BY|FOR|IN|ON|AT|AND|OR|AS|WITH|TO|BUT|PLUS|\w+ING)\b)[^ ,.;#]+){{0,3}} {DOC_NOUN}")
 SENTENCE_END = re.compile(r"(?<!\bNO)(?<!\bNOS)[.;](?:\s|$)")
-MODAL = re.compile(r"\b(?:MUST|SHALL|SHOULD|TO) BE\b")
+MODAL = re.compile(r"\b(?:MUST|SHALL|SHOULD|TO)(?: ALL| BOTH| EACH)? (?:BE|BEAR|CARRY)\b")
+MUST_SIGN = re.compile(r"\W*(?:THE )?(?:BENEFICIARY|SELLER|SHIPPER|ISSUER)S? (?:MUST|SHALL|SHOULD|HAS TO|IS TO|TO) (?:\w+LY )?SIGN\b(?: AND (?:STAMP|DATE)\b)?")
 EVERY, DOCUMENTS = re.compile(r"\b(?:ALL|EACH|EVERY)\b"), re.compile(r"\bDOCUMENTS?\b")
 CONTENT_OF_ANOTHER = re.compile(r"\b(?:CERTIFICATE|STATEMENT|DECLARATION|LETTER)S?\b[^.;]{0,80}?\b(?:STATING|CERTIFYING|CONFIRMING|THAT)\b")
-SUBJECT_FILLER = re.compile(r"\b(?:ALL|EACH|EVERY|OF|THE|AND|INCLUDING|REQUIRED|PRESENTED|SHIPPING|ORIGINALS?|DOCUMENTS?)\b|[ ,&/]")
+SUBJECT_FILLER = re.compile(r"\b(?:ALL|EACH|EVERY|BOTH|OF|THE|AND|INCLUDING|REQUIRED|PRESENTED|SHIPPING|ORIGINALS?|DOCUMENTS?)\b|[ ,&/]")
 DOCUMENT_FILLER = re.compile(r"\b(?:BENEFICIARY'S|SELLER'S|PROVISIONAL|FINAL|OCEAN|CLEAN|POLICY|CERTIFICATE)\b")
+JOINED = re.compile(r",? ?(?:(?:AND/OR|AND|&|/|PLUS|AS WELL AS) ?|, ?)(?:[A-Z']+ ){0,3}")
+CERTIFIES = r"(?:QUALITY|WEIGHT|ANALYSIS|ASSAY|QUANTITY|ORIGIN|INSPECTION|INSURANCE|MOISTURE|SAMPLING|FUMIGATION)"
+JOIN = r"(?: ?, ?AND |, ?| AND/OR | AND | OR | ?& ?| ?/ ?)"
+CERTIFICATE_LIST = re.compile(rf"\bCERTIFICATES? OF {CERTIFIES}\b(?:{JOIN}(?:OF )?{CERTIFIES}\b(?! CERT))*|\b{CERTIFIES}(?:{JOIN}{CERTIFIES})+ CERTIFICATES?\b")
+MENTIONS = re.compile(r"\b(?:SHOWING|BASED ON|STATING|INDICATING|EVIDENCING|MENTIONING|QUOTING|BEARING|REFERRING|AS PER|CERTIFYING|CONFIRMING|THAT)\b")
+ANY_CERTIFICATE = re.compile(rf"\bCERTIFICATES\b(?! OF {CERTIFIES})|\b(?:THE|EACH|EVERY|ANY) CERTIFICATE\b(?! OF)")
 
 
-def asked_in_46a(text, kind):
-    """Whether a 46A item clearly asks for a signature on its own document, not on another one it names."""
-    doc = DOC_PHRASE[kind].search(text)
-    if not doc:
-        return False
-    masked = DOC_PHRASE[kind].sub(lambda m: "#" * len(m.group(0)), text)
-    if OTHER_SUBJECT.search(masked, 0, doc.start()):
-        return False
-    other = OTHER_SUBJECT.search(masked, doc.end())
-    limit = other.start() if other else len(masked)
-    for sign in SIGN_WORD.finditer(masked, 0, limit):
+def one_name_each(text):
+    """"CERTIFICATES OF QUALITY AND WEIGHT" -> "CERTIFICATE OF QUALITY", and the kinds that name stands for."""
+    stands_for = {}
+
+    def first(m):
+        named = [(head, classify(f"CERTIFICATE OF {head}")) for head in re.findall(CERTIFIES, m.group(0))]
+        head, kind = next(((h, k) for h, k in named if k), named[0])
+        if kind:
+            stands_for.setdefault(kind, set()).update(k or "other" for _, k in named)
+        return f"CERTIFICATE OF {head}"
+    text = re.sub(r"\bPACKING ?(?:AND|&|/) ?WEIGHT LIST|\bWEIGHT ?(?:AND|&|/) ?PACKING LIST", "PACKING LIST", text.replace("(S)", "S"))
+    return CERTIFICATE_LIST.sub(first, text), stands_for
+
+
+def kinds_named(text):
+    """The documents a text names -> kinds; None when it speaks of the documents in general."""
+    kinds = {k for k, phrase in DOC_PHRASE.items() if phrase.search(text)}
+    if ANY_CERTIFICATE.search(DOC_PHRASE["insurance"].sub(" ", text)):
+        kinds |= {"certificate_of_quality", "certificate_of_weight", "insurance"}
+    return kinds | ({None} if DOCUMENTS.search(text) else set())
+
+
+def asked_in_46a(text):
+    """The kinds whose own signature a 46A item clearly asks for: not the ones it only mentions."""
+    found = sorted((m.start(), -m.end(), k) for k, phrase in DOC_PHRASE.items() for m in phrase.finditer(text))
+    if not found or OTHER_SUBJECT.search(text, 0, found[0][0]):
+        return set()
+    listed, end = [found[0]], -found[0][1]
+    for start, stop, kind in found[1:]:
+        if start >= end:
+            if not JOINED.fullmatch(text, end, start):
+                break
+            listed.append((start, stop, kind))
+            end = -stop
+    masked = text[:found[0][0]] + "".join(c if not any(s <= n < -e for s, e, _ in listed) else "#" for n, c in enumerate(text[found[0][0]:end], found[0][0])) + text[end:]
+    other = OTHER_SUBJECT.search(masked, end)
+    sure = set()
+    for sign in SIGN_WORD.finditer(masked, 0, other.start() if other else len(masked)):
         before = re.split(r"[,.;]", masked[max(0, sign.start() - 150):sign.start()])[-1]
         after = masked[sign.end():sign.end() + 150]
-        if not (NEGATION.search(before + sign.group(0) + re.split(r"[,.;]", after)[0]) or EXCEPTION.search(re.split(r"[.;]", after)[0])
+        if (NEGATION.search(before + sign.group(0) + re.split(r"[,.;]", after)[0]) or EXCEPTION.search(re.split(r"[.;]", after)[0])
                 or SIGNS_ANOTHER.match(masked, sign.end())):
-            return True
-    return False
+            continue
+        sure |= {k for _, _, k in listed} if sign.start() >= end else {next(k for s, _, k in listed if s >= sign.start())}
+    return sure
 
 
 def names_every_document(text):
     every = EVERY.search(text)
-    return bool(every and DOCUMENTS.search(text, every.end()))
+    return bool(every and DOCUMENTS.search(text, every.end())) or not SUBJECT_FILLER.sub("", text) and bool(DOCUMENTS.search(text))
 
 
 def asked_in_47a(sentence):
-    """A 47A sentence that mentions a signature -> [(kind, or None for every document, whether it is clear)]."""
+    """The kinds whose signature a 47A sentence clearly asks for; None for every document."""
+    act = MUST_SIGN.match(sentence)
     modal = MODAL.search(sentence)
-    if modal:
+    if act:
+        subject, rest = sentence[act.end():], ""
+    elif modal:
         subject, rest = sentence[:modal.start()], sentence[modal.end():]
-        sign = SIGN_WORD.search(rest)
-        every = names_every_document(subject)
-        kinds = [k for k, phrase in DOC_PHRASE.items() if phrase.search(subject)]
-        left = re.sub(DOC_NOUN, "", subject)
-        left = SUBJECT_FILLER.sub("", left if every else DOCUMENT_FILLER.sub("", left))
-        if (sign and (every or kinds and "DOCUMENT" not in subject) and not left and not NEGATION.search(sentence)
-                and not re.search(rf"{DOC_NOUN}|\b(?:BY|WITH|THAT)\b", rest[:sign.start()]) and not SIGNS_ANOTHER.match(rest, sign.end())):
-            return [(None, True)] if every else [(k, True) for k in kinds]
-    # "SIGNED CERTIFICATE STATING THAT DOCUMENTS ..." asks for a signature on the certificate, not on the documents.
+    else:
+        return set()
+    sign = SIGN_WORD.search(rest)
+    every = names_every_document(subject)
+    kinds = kinds_named(subject)
+    left = re.sub(DOC_NOUN, "", subject)
+    left = SUBJECT_FILLER.sub("", left if every else DOCUMENT_FILLER.sub("", left)).strip(". ")
+    if not (every or kinds and None not in kinds) or left or NEGATION.search(sentence):
+        return set()
+    if not act and (not sign or re.search(rf"{DOC_NOUN}|\b(?:BY|WITH|THAT|OF)\b", rest[:sign.start()]) or SIGNS_ANOTHER.match(rest, sign.end())
+                    or re.match(r" (?:OF|FROM)\b", rest[sign.end():]) and "SIGNATURE" in sign.group(0)):
+        return set()
+    if every:
+        return {None}
+    return kinds - ({"insurance"} if not DOC_PHRASE["insurance"].search(subject) else set())
+
+
+def may_ask_in_46a(text):
+    """Every document whose signature a 46A item may ask for: those it lists, not those it only mentions ("SHOWING B/L DATE"), and any next to "signed"."""
+    cut = MENTIONS.search(text)
+    kinds = kinds_named(text[:cut.start()] if cut else text) - {None}
+    kinds |= {k for k, phrase in DOC_PHRASE.items() if re.search(rf"\bSIGNED (?:[^ ,.;]+ ){{0,3}}{phrase.pattern}", text)}
+    return kinds or {"other"}
+
+
+def may_cover(sentence, item):
+    """Every document a sentence with a signature word may mean. "other": something this tool does not know as a document it checks."""
     content = CONTENT_OF_ANOTHER.search(sentence)
-    named = sentence[:content.end()] if content else sentence
-    kinds = [k for k, phrase in DOC_PHRASE.items() if phrase.search(named)]
-    if kinds and not names_every_document(named):
-        return [(k, False) for k in kinds]
-    return [(None, False)] if DOCUMENTS.search(named) else []
-
-
-def left_unsaid(sentence, item):
-    """A 47A sentence mentions a signature and names no document this tool knows. The rest of a sentence cut at "LTD." means what its item names."""
-    if OTHER_PAPER.search(sentence) or not NO_SUBJECT.match(sentence):
-        return [("other", False)]
-    kinds = [k for k, phrase in DOC_PHRASE.items() if phrase.search(item)]
-    return [(k, False) for k in kinds] or [(None if DOCUMENTS.search(item) else "other", False)]
+    kinds = kinds_named(sentence[:content.end()] if content else sentence)
+    if not kinds and NO_SUBJECT.match(sentence):  # the rest of a sentence cut at "LTD."
+        kinds = kinds_named(item)
+    return kinds or {"other"}
 
 
 def signature_clauses(tags):
-    """Every 46A / 47A demand for a signature. kind None: in 46A a document this tool does not know, in 47A every document.
-    kind "other": 47A does not say a document this tool knows."""
+    """Every mention of a signature in 46A and 47A that may be a demand -> the kind it covers and whether it clearly asks.
+    kind None: every document. kind "other": something this tool does not know as a document it checks."""
     out, waived = [], set()
     for field in ("46A", "47A"):
         for item in split_items(tags.get(field, ""))[:ITEMS_MAX]:
-            text = PERMISSION.sub(" ", NO_DEMAND.sub(" ", item.upper()[:ITEM_MAX]))
-            if not SIGN_WORD.search(text):
-                continue
-            kind, unplaced = classify(text), []
-            for sentence in [text] if field == "46A" else SENTENCE_END.split(text):
-                asked = WAIVER.sub(" ", sentence)
-                if asked != sentence:
-                    waived |= {kind} if field == "46A" else {k for k, _ in asked_in_47a(sentence.replace("OTHER DOCUMENTS", ""))}
+            whole, stands_for = one_name_each(item.upper()[:ITEM_MAX])
+            for sentence in [whole] if field == "46A" else SENTENCE_END.split(whole):
+                text = sentence if field == "46A" and not kinds_named(whole) else PERMISSION.sub(" ", NO_DEMAND.sub(" ", sentence))
+                asked = WAIVER.sub(" ", text)
+                if asked != text:
+                    waived |= {classify(whole)} if field == "46A" else kinds_named(sentence.replace("OTHER DOCUMENTS", ""))
                 if not SIGN_WORD.search(asked):
                     continue
-                demands = [(kind, bool(kind) and asked_in_46a(asked, kind))] if field == "46A" else asked_in_47a(asked)
-                if field == "47A" and not demands:
-                    unplaced += left_unsaid(asked, text)
-                out += [{"field": field, "kind": k, "certain": certain, "text": item} for k, certain in demands]
-            if not any(clause["text"] == item for clause in out):
-                out += [{"field": field, "kind": k, "certain": certain, "text": item} for k, certain in dict.fromkeys(unplaced)]
+                if field == "46A":
+                    sure = asked_in_46a(asked)
+                    maybe = may_ask_in_46a(asked) if len(SIGN_WORD.findall(asked)) > 1 or not sure else listed_with(asked, sure)
+                else:
+                    sure = asked_in_47a(asked)
+                    maybe = may_cover(asked, whole)
+                if None in sure or maybe == {"other"} and (sure or not OTHER_PAPER.search(asked) and any(c["text"] == item for c in out)):
+                    maybe = set()
+                for kinds, certain in ((sure, True), (maybe - sure, False)):
+                    for kind in sorted({k for named in kinds for k in stands_for.get(named, {named})}, key=str):
+                        out.append({"field": field, "kind": kind, "certain": certain, "text": item})
     for clause in out:
         if clause["kind"] in waived or (waived and (None in waived or clause["kind"] is None)):
             clause["certain"] = False
     return out
+
+
+def listed_with(text, sure):
+    """The documents that stand in one list with those a 46A item asks to be signed: "SIGNED INVOICE AND PACKING LIST"."""
+    found = sorted((m.start(), m.end(), k) for k, phrase in DOC_PHRASE.items() for m in phrase.finditer(text))
+    out = set()
+    for (_, end, one), (start, _, other) in zip(found, found[1:]):
+        if (one in sure or one in out) and JOINED.fullmatch(text, end, start):
+            out.add(other)
+    return out - sure
 
 
 PARSED_TAGS = ("20", "31C", "31D", "32B", "39A", "43P", "43T", "44C", "44E", "44F", "48")
@@ -392,6 +458,11 @@ SIGNER_LABEL = re.compile(r"(?:BY|NAME|AUTHORI[SZ]ED BY|(?:[^\W\d_]+ )?(?:DIRECT
 NAME_FILLER = {"&", "-", "/", "van", "der", "den", "de", "da", "do", "dos", "di", "du", "del", "la", "von", "bin", "al", "y", "e"}
 SIGNS_FOR = r"(?:(?:FOR|AND|ON BEHALF OF|P P|PP|PER PRO|PER|BY) )+"
 JOB = re.compile(r"\b(?:DIRECTOR|MANAGER|OFFICER|SECRETARY|PRESIDENT|EXECUTIVE|REPRESENTATIVE|NAME|TITLE)\b")
+NOT_IN_A_NAME = set("""A ABOVE AGENT AN AND APPLICANT AS AT ATTACHED AUTHORISED AUTHORIZED BE BEEN BELOW BENEFICIARY BY BUYER CAPACITY CARRIER COMPANY COPY DATE DATED
+    DIRECTOR DOCUMENT DUE DULY ELECTRONICALLY EXECUTIVE EXPORT FILE FOLLOW FOR FROM HAND HAS HERE IF IN IS IT LATER MANAGER MANAGING MANUALLY MASTER MISSING NAME NO NOT
+    OF OFFICE OFFICER ON OR ORIGINAL ORIGINALS PAGE PARTY PENDING PLACE PLEASE POSITION PRESIDENT REFER REPRESENTATIVE REQUIRED SALES SEAL SECRETARY SEE SELLER SHIPPER
+    SIGN SIGNATORY SIGNATURE SIGNATURES SIGNED SIGNING STAMP STAMPED THE THIS TITLE TO UNSIGNED WAS WILL WITH WITHOUT YES YET""".split()) | {m.upper() for m in MONTHS}
+OTHER_LANGUAGE = re.compile(r"\b(?:FIRMA(?:DO|DA|TO)?|ASSINA\w+|SIGNÉE?|SIGNATAIRE|UNTERSCHRIFT|GEZEICHNET|GETEKEND)\b|[签簽署]")
 OWN_WORDS = {kind: {w for phrase in phrases for w in re.findall(r"[A-Z/]+", phrase)} for kind, phrases in DOC_KEYWORDS}
 OWN_WORDS["insurance"] |= {"POLICY", "POLICIE", "CERTIFICATE", "DECLARATION"}
 NOT_A_NAME = re.compile(r"\b(?:SIGN\w*|PAGE|END|COPY|COPIES|ORIGINALS?|DATED?|STAMP|SEAL|UNSIGNED)\b|:|[_=]{3}")
@@ -407,6 +478,23 @@ def names_someone(line):
     named = 2 <= len(words) <= 8 and all(w.lstrip("(&")[:1].isupper() or w in NAME_FILLER for w in words[1:]) and (
         words[0].lstrip("(")[:1].isupper() or words[0] in ("for", "by"))
     return bool(named and re.search(r"[^\W\d_]{2}", line) and is_name(line.upper()) or SIGNER_LABEL.match(line.upper()))
+
+
+def holds_a_name(text):
+    """Whether a text holds what looks like the name of a person or a company: two capitalised words in a row that are no title or
+    instruction, or one after "by" or "for". A place or a date after "signed" counts too."""
+    if re.search(r"\bSIGNED (?:AT|ON|IN|THIS)\b.*\d", text.upper()):
+        return True
+    run, said_by = 0, False
+    for word in re.findall(r"[^\s,;:/|()\[\]]+", text):
+        if word in NAME_FILLER and run:
+            continue
+        known = word.upper() if re.fullmatch(r"\w\.", word) else word.upper().strip(".")
+        run = run + 1 if word[:1].isupper() and known not in NOT_IN_A_NAME else 0
+        if run > 1 or run and (said_by or re.match(r"[A-Z]\.\s?[A-Z][^\W\d_]+", word)):
+            return True
+        said_by = known in ("BY", "FOR")
+    return False
 
 
 def signs_for(line, parties, lower_half):
@@ -532,7 +620,9 @@ def read_signature(text, kind=None, issuers=()):
             mentions = list(islice(SIGN_MARK.finditer(up), left))
             left -= len(mentions)
             marks = {signature_mark(up, m, below.upper(), ruled_above, ruled_below, kind, above) for m in mentions}
-            if (signs_for(line, parties, i * 2 >= len(lines)) or (RULED_LINE.fullmatch(up) and is_name(below.upper()))
+            if "signed" in marks and not holds_a_name(f"{line} {next(iter(lines[i + 1:i + 2]), '')} {lines[i - 1] if i and up.strip('().: ') in ('SIGNED', 'SGD') else ''}"):
+                marks = marks - {"signed"} | {"unclear"}
+            if (OTHER_LANGUAGE.search(up) or signs_for(line, parties, i * 2 >= len(lines)) or (RULED_LINE.fullmatch(up) and is_name(below.upper()))
                     or (i >= len(lines) - FOOT_LINES and names_someone(line))):
                 marks.add("hint")
         shown = f"{line} {below}" if "signed" in marks and re.search(r"\b(?:OF|FOR|BY):?$", up) else line

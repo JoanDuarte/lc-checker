@@ -105,11 +105,11 @@ def signature(lc, d, docs, clauses):
     state, line = read_signature(d.get("raw") or "", d["kind"],
                                  [d.get("issuer"), lc["beneficiary"] if d["kind"] in ("commercial_invoice", "packing_list") else ""])
     demand = f"{clause['field']} asks for a signature: \"{asks}\"." if certain else (
-        f"{clause['field']} mentions a signature, and it is not clear that it means this document: \"{asks}\".")
+        f"{clause['field']} mentions a signature, and this check cannot tell for certain whether it asks for one on this document: \"{asks}\".")
     make = lambda severity, found, fix: Finding(signature_rule(d["kind"]), severity, name(d["kind"]),
                                                 f"{clause['field']}; UCP 600 Art. 3, 14(a); ISBP 821 section A (signatures)", f"{demand} {found}", fix)
     if state == "absent" and (d.get("from_pdf") or scanned(d)):
-        return make(NOT_CHECKED, f"The text of {here}, a PDF, shows no signature. A signature can be an image; confirm by eye.", "")
+        return make(REVIEW, f"The text of {here}, a PDF, shows no signature. A signature can be an image, which this check does not see.", "Confirm by eye that it is signed.")
     if state == "absent":
         shows = f"The text of {here} shows " + (f"\"{quote(line)}\"." if line else "no signature.")
         if certain:
@@ -124,23 +124,24 @@ def signature(lc, d, docs, clauses):
 
 
 def signatures(lc, docs):
-    """(findings that need a decision, findings not checked, what the passed line can say about signatures)."""
+    """(findings, what the passed line can say about signatures). A mention that no rule can tie to a document is a review, never a pass."""
     clauses, out, asked = lc["signature_clauses"], [], []
+    strange = [c for c in clauses if c["kind"] == "other"]
     for kind, presented in by_kind(docs).items():
-        mine = [c for c in clauses if c["kind"] == kind or (c["kind"] is None and c["field"] == "47A")]
+        mine = [c for c in clauses if c["kind"] in (kind, None)]
         if mine and kind != "cover_letter":
             asked += mine
             out += [f for d in presented if (f := signature(lc, d, docs, mine))]
-    strange = [c for c in clauses if c["kind"] == "other" or (c["kind"] is None and c["field"] == "46A")]
-    unknown, fields = [c["text"] for c in strange], " and ".join(sorted({c["field"] for c in strange}))
-    if unknown:
-        out.append(Finding("document_signature", NOT_CHECKED, "Unrecognised document", f"{fields}; ISBP 821 section A (signatures)",
-                           f"{fields} mentions a signature on something this tool does not recognise as a document it checks: " + "; ".join(f"\"{quote(t)}\"" for t in unknown[:5])
-                           + (f" and {len(unknown) - 5} more" if len(unknown) > 5 else "") + ". Confirm by eye that it is there and signed."))
+    if strange:
+        texts, fields = list(dict.fromkeys(c["text"] for c in strange)), " and ".join(sorted({c["field"] for c in strange}))
+        out.append(Finding("document_signature", REVIEW, "Unrecognised document", f"{fields}; UCP 600 Art. 14(a); ISBP 821 section A (signatures)",
+                           f"{fields} mentions a signature, and this check cannot tie it to a document it reads: " + "; ".join(f"\"{quote(t)}\"" for t in texts[:5])
+                           + (f" and {len(texts) - 5} more" if len(texts) > 5 else "") + ".",
+                           "Read the clause. If it asks for a signed document, confirm by eye that the document is there and signed."))
     signed = ", and signed where the credit asks" if asked and not out else ""
     if signed and any(NAMES_SIGNER.search(c["text"].upper()) for c in asked):
         signed += ". Who signed is not checked"
-    return [f for f in out if f.severity != NOT_CHECKED], [f for f in out if f.severity == NOT_CHECKED], signed
+    return out, signed
 
 
 def required_documents(lc, docs):
@@ -151,9 +152,9 @@ def required_documents(lc, docs):
             out.append(Finding("required_document", DISCREPANCY, name(kind), "UCP 600 Art. 14(a), 46A",
                                f"The credit requires: {req['text']}. No such document was presented.",
                                f"Obtain and present the {name(kind).lower()}."))
-    undecided, unchecked, signed = signatures(lc, docs)
-    return (out + undecided or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)",
-                                        f"Every document listed in 46A was presented{signed}.")]) + unchecked
+    unsigned, signed = signatures(lc, docs)
+    return out + unsigned or [Finding("required_document", OK, "All", "UCP 600 Art. 14(a)",
+                                        f"Every document listed in 46A was presented{signed}.")]
 
 
 def originals(lc, docs):

@@ -174,11 +174,16 @@ class ReadingTheCredit(unittest.TestCase):
     def test_unclear_mention_in_46a(self):
         self.assertAsks("review", [
             "COPY OF SIGNED COMMERCIAL INVOICE", "BENEFICIARY'S SIGNED CERTIFICATE STATING THAT COMMERCIAL INVOICE WAS SENT",
-            "COMMERCIAL INVOICE CERTIFYING THAT THE GOODS ARE NEW, SIGNED", "COMMERCIAL INVOICE AND SIGNED PACKING LIST",
-            "COMMERCIAL INVOICE AND SIGNED AND STAMPED PACKING LIST", "COMMERCIAL INVOICE AND 2 SIGNED COPIES OF PACKING LIST",
+            "COMMERCIAL INVOICE CERTIFYING THAT THE GOODS ARE NEW, SIGNED",
+            "COMMERCIAL INVOICE AND 2 SIGNED COPIES OF PACKING LIST",
             "COMMERCIAL INVOICE, SIGNED IF ISSUED BY A THIRD PARTY", "COMMERCIAL INVOICE TO BE SIGNED, UNLESS ISSUED ELECTRONICALLY",
             "UNSIGNED COMMERCIAL INVOICE NOT ACCEPTABLE",
         ])
+
+    def test_signed_belongs_to_the_document_next_to_it(self):
+        for asks in ("COMMERCIAL INVOICE AND SIGNED PACKING LIST", "COMMERCIAL INVOICE AND SIGNED AND STAMPED PACKING LIST"):
+            with self.subTest(asks):
+                self.assertEqual(about(report(*presentation("", asks))), [("discrepancy", "packing_list_signature", "Packing list")])
 
     def test_no_demand_in_46a(self):
         self.assertAsks("ok", [
@@ -199,13 +204,13 @@ class ReadingTheCredit(unittest.TestCase):
                                                                  "certificate_of_weight_signature", "insurance_signature", "packing_list_signature"])
 
     def test_47a_clear_demand_for_one_document(self):
-        for condition in ("INVOICE MUST BE SIGNED", "THE COMMERCIAL INVOICE MUST BE MADE OUT TO THE APPLICANT AND SIGNED", "PACKING LIST AND INVOICE TO BE SIGNED"):
+        for condition in ("INVOICE MUST BE SIGNED", "ALL DOCUMENTS MUST BEAR AN ORIGINAL SIGNATURE", "BENEFICIARY MUST SIGN THE COMMERCIAL INVOICE", "THE COMMERCIAL INVOICE MUST BE MADE OUT TO THE APPLICANT AND SIGNED", "PACKING LIST AND INVOICE TO BE SIGNED"):
             with self.subTest(condition):
                 self.assertEqual(invoice_severity("", "COMMERCIAL INVOICE", conditions=condition), "discrepancy")
 
     def test_47a_unclear_demand(self):
         for condition in ("ALL DOCUMENTS EXCEPT INVOICE MUST BE SIGNED", "ALL DOCUMENTS ISSUED BY THE BENEFICIARY MUST BE SIGNED",
-                          "ALL DOCUMENTS MUST BEAR AN ORIGINAL SIGNATURE", "ALL DOCUMENTS MUST BE SENT WITH A SIGNED RECEIPT",
+                          "ALL DOCUMENTS MUST BE SENT WITH A SIGNED RECEIPT",
                           "UNSIGNED DOCUMENTS ARE NOT ACCEPTABLE", "NO UNSIGNED DOCUMENTS ACCEPTED", "ALL DOCUMENTS MUST BE SIGNED UNLESS ISSUED BY THE CARRIER",
                           ["ALL DOCUMENTS MUST BE SIGNED", "INVOICE NEED NOT BE SIGNED"]):
             with self.subTest(condition):
@@ -217,29 +222,28 @@ class ReadingTheCredit(unittest.TestCase):
             with self.subTest(condition):
                 self.assertEqual(about(report(*presentation("", "COMMERCIAL INVOICE", conditions=condition))), [])
 
-    def test_47a_signature_on_something_else_is_shown_as_not_checked(self):
+    def test_47a_signature_on_something_else_goes_to_review(self):
         for condition in ("THE VESSEL AGENT'S TELEX MUST BE SIGNED", "BENEFICIARY MUST SIGN AND STAMP",
                           "BENEFICIARY'S SIGNED CERTIFICATE STATING THAT ONE SET OF DOCUMENTS WAS SENT TO THE APPLICANT"):
             with self.subTest(condition):
                 r = report(*presentation("", "COMMERCIAL INVOICE", conditions=condition))
-                self.assertEqual(about(r), [("not_checked", "document_signature", "Unrecognised document")])
+                self.assertEqual(about(r), [("review", "document_signature", "Unrecognised document")])
                 self.assertIn(condition, next(f["found"] for f in r["findings"] if f["rule"] == "document_signature"))
-                self.assertEqual(r["verdict"], "COMPLIANT")
+                self.assertEqual(r["verdict"], "REVIEW")
 
     def test_a_clause_in_an_earlier_item_of_the_same_kind_still_counts(self):
         asks = "SIGNED COMMERCIAL INVOICE IN 3 ORIGINALS.\n+COPY OF THE INVOICE SENT TO THE APPLICANT"
         self.assertEqual(invoice_severity("", asks), "discrepancy")
 
-    def test_a_document_the_tool_does_not_know_is_not_checked(self):
+    def test_a_signed_document_the_tool_does_not_know_goes_to_review(self):
         lc, docs = presentation()
         lc = swap(lc, ":47A:", "+SIGNED BENEFICIARY'S DECLARATION OF ORIGIN.\n+FUMIGATION RECORD, SIGNED.\n:47A:")
         r = report(lc, docs)
-        found = [f for f in r["findings"] if f["severity"] == "not_checked"]
+        found = [f for f in r["findings"] if f["rule"] == "document_signature"]
         self.assertEqual(len(found), 1)
         self.assertIn("SIGNED BENEFICIARY'S DECLARATION OF ORIGIN", found[0]["found"])
         self.assertIn("FUMIGATION RECORD, SIGNED", found[0]["found"])
-        self.assertEqual(r["verdict"], "COMPLIANT")
-        self.assertEqual([f["severity"] for f in r["findings"] if f["rule"] == "required_document"], ["ok"])
+        self.assertEqual((found[0]["severity"], r["verdict"]), ("review", "REVIEW"))
 
     def test_a_missing_document_is_not_also_unsigned(self):
         lc, docs = presentation()
@@ -304,10 +308,10 @@ class SignatureOnPdf(unittest.TestCase):
         with ai(scan=scan):
             return about(check(lc, with_pdfs(docs, INVOICE)))
 
-    def test_no_signature_in_the_text_of_a_pdf_is_not_checked(self):
+    def test_no_signature_in_the_text_of_a_pdf_goes_to_review(self):
         for line, scan in (("", False), ("Signature: ________", False), ("", True), (SIGNED_LINE, True)):
             with self.subTest(line=line, scan=scan):
-                self.assertEqual(self.severity(line, scan), [("not_checked", "invoice_signature", "Commercial invoice")])
+                self.assertEqual(self.severity(line, scan), [("review", "invoice_signature", "Commercial invoice")])
 
     def test_text_that_shows_one_is_read(self):
         self.assertEqual(self.severity(SIGNED_LINE), [])
@@ -489,9 +493,8 @@ class WordingFoundByTheVerifier(unittest.TestCase):
         self.assertEqual(invoice_severity(f"for KESTREL RIDGE RESOURCES (PTY) LTD\nJ. Smith\n{footer}"), "review")
 
     def test_a_47a_sentence_cut_at_an_abbreviation_keeps_its_demand(self):
-        for condition in ("INVOICE MUST BE MADE OUT IN THE NAME OF ORIENT FICTIVE METALS CO., LTD. AND SIGNED.", "BENEFICIARY MUST SIGN THE COMMERCIAL INVOICE."):
-            with self.subTest(condition):
-                self.assertEqual(invoice_severity("", ASKS.removeprefix("SIGNED "), condition), "review")
+        condition = "INVOICE MUST BE MADE OUT IN THE NAME OF ORIENT FICTIVE METALS CO., LTD. AND SIGNED."
+        self.assertEqual(invoice_severity("", ASKS.removeprefix("SIGNED "), condition), "review")
 
     def test_an_abbreviation_at_the_foot_is_no_name(self):
         self.assertEqual(invoice_severity("E. & O. E."), "discrepancy")
@@ -521,9 +524,58 @@ class WordingFoundByTheVerifier(unittest.TestCase):
                 self.assertEqual([s for s, _, _ in about(report(lc, docs), "insurance_document_type")], severities)
 
 
+class NoMentionEndsInSilence(unittest.TestCase):
+    """Whatever a clause says about signing, an unsigned document it may cover is a finding, and a signed one is never a discrepancy."""
+    NAMES = {"invoice_signature": ("COMMERCIAL INVOICE", "INVOICES"), "bill_of_lading_signature": ("BILL OF LADING", "BILLS OF LADING", "B/L"),
+             "certificate_of_quality_signature": ("CERTIFICATE OF QUALITY", "CERTIFICATES OF QUALITY", "QUALITY CERTIFICATES", "CERTIFICATE(S) OF ANALYSIS"),
+             "certificate_of_weight_signature": ("CERTIFICATE OF WEIGHT", "WEIGHT CERTIFICATES"), "packing_list_signature": ("PACKING LIST", "PACKING LISTS"),
+             "insurance_signature": ("INSURANCE CERTIFICATE", "INSURANCE POLICIES", "CERTIFICATES OF INSURANCE")}
+    LISTS = {"CERTIFICATES OF QUALITY AND WEIGHT": ("certificate_of_quality_signature", "certificate_of_weight_signature"),
+             "CERTIFICATES OF WEIGHT, QUALITY AND ORIGIN": ("certificate_of_quality_signature", "certificate_of_weight_signature"),
+             "QUALITY AND WEIGHT CERTIFICATES": ("certificate_of_quality_signature", "certificate_of_weight_signature"),
+             "CERTIFICATE OF QUALITY/WEIGHT": ("certificate_of_quality_signature", "certificate_of_weight_signature"),
+             "INVOICE, PACKING LIST AND BILLS OF LADING": ("invoice_signature", "packing_list_signature", "bill_of_lading_signature"),
+             "ALL CERTIFICATES": ("certificate_of_quality_signature", "certificate_of_weight_signature", "insurance_signature")}
+    CLEAR = ("{} MUST BE SIGNED.", "{} TO BE SIGNED AND STAMPED BY THE ISSUER.", "BENEFICIARY MUST SIGN THE {}.")
+    ANY = ("{} WITH ORIGINAL SIGNATURE.", "{} WITHOUT SIGNATURE NOT ACCEPTABLE.", "SIGNATURE ON {} IS REQUIRED.", "SIGNED {} ARE REQUIRED BY THE BUYER.",
+           "WE REQUIRE THAT {} BE SIGNED BY MESSRS. X CO., LTD.", "{} ISSUED TO X CO., LTD. MUST BE SIGNED.", "THE SIGNING OF {} IS MANDATORY.",
+           "{} MUST SHOW THE NAME OF THE SIGNATORY.", "THE ISSUER SHALL COUNTERSIGN {}.")
+
+    def rows(self):
+        yield from ((name, (rule,)) for rule, names in self.NAMES.items() for name in names)
+        yield from self.LISTS.items()
+
+    def test_unsigned(self):
+        for name, rules in self.rows():
+            for template in self.CLEAR + self.ANY:
+                clause = template.format(name)
+                with self.subTest(clause):
+                    found = {rule: severity for severity, rule, _ in about(report(*presentation("", "COMMERCIAL INVOICE", clause)))}
+                    self.assertLessEqual(set(rules), set(found))
+                    if template in self.CLEAR and name != "ALL CERTIFICATES":
+                        self.assertEqual({found[rule] for rule in rules}, {"discrepancy"})
+
+    def test_the_same_clause_in_46a(self):
+        for name, rules in self.rows():
+            for template in ("SIGNED {} IN 1 ORIGINAL", "{} IN 1 ORIGINAL, DULY SIGNED", "{} SIGNED BY THE ISSUER"):
+                clause = template.format(name)
+                with self.subTest(clause):
+                    found = {rule for _, rule, _ in about(report(*presentation("", "COMMERCIAL INVOICE IN 3 ORIGINALS.\n+" + clause)))}
+                    self.assertLessEqual(set(rules), found)
+
+    def test_signed_is_never_a_discrepancy(self):
+        lc, docs = presentation(asks="COMMERCIAL INVOICE", conditions="PLACEHOLDER")
+        docs = {name: text if name == INVOICE else text + "\nSigned: J. Smith, NORTHGATE INSPECTION SERVICES\n" for name, text in docs.items()}
+        for name, _ in self.rows():
+            for template in self.CLEAR + self.ANY:
+                clause = template.format(name)
+                with self.subTest(clause):
+                    self.assertNotIn("discrepancy", {s for s, _, _ in about(report(swap(lc, "PLACEHOLDER", clause), docs))})
+
+
 class WordingsWrittenByOthers(unittest.TestCase):
     """Wordings that three reviewers wrote without seeing the rules, each with the severities they accept for it.
-    Seven are left out: the tool sends four to review, and reads any text after "Signature:" as a signature in the other three."""
+    Five are left out: the tool sends them to review where their author expected a discrepancy or no finding."""
 
     def test_each_wording_gets_a_severity_its_author_accepts(self):
         for row in json.loads((ROOT / "tests/fixtures/signature_wordings.json").read_text(encoding="utf-8")):
