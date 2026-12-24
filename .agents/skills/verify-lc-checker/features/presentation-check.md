@@ -5,7 +5,7 @@ Presentation check lets a user load an MT700 letter of credit and shipping docum
 ## Sub-features
 
 - `pres-sample` loads the preloaded lead/silver ore presentation and displays the `DISCREPANT` verdict with 4 discrepancies and the cost table.
-- `pres-filters` switches between `Discrepancies`, `To review`, and `Passed` findings lists.
+- `pres-filters` switches between `Discrepancies`, `To review`, and `Passed` findings lists. `Not checked` appears only when a finding has that severity (load the sample without the cover letter to see it).
 - `pres-provenance` opens a document modal and highlights the flagged source line with its UCP 600 reference.
 - `pres-rerun-clear` re-runs the active presentation and clears back to the upload form.
 - `pres-custom-upload` uploads a custom compliant presentation (`examples/copper-fob-bulk/`) and displays the `COMPLIANT` verdict.
